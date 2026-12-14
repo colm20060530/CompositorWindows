@@ -1,0 +1,104 @@
+{
+  "activeLayerID": "6B21D63C-7467-4DA1-A5BF-6AD5DBB86524",
+  "colorSpace": "sRGB",
+  "documentID": "07CDB39D-CD1F-47B7-BBB8-0FA9BD2B988F",
+  "format": "com.compositor.project",
+  "height": 240,
+  "layers": [
+    {
+      "blendMode": "Normal",
+      "id": "C36DD857-B9EB-4F16-925B-7D1A17C434BD",
+      "imageFile": "C36DD857-B9EB-4F16-925B-7D1A17C434BD.png",
+      "isGroup": false,
+      "isVisible": true,
+      "name": "多选示例图层 1",
+      "opacity": 1.0,
+      "transform": {
+        "flipX": false,
+        "flipY": false,
+        "origin": [
+          20.0,
+          60.0
+        ],
+        "rotation": 0.0,
+        "sampling": "Smooth",
+        "size": [
+          60.0,
+          80.0
+        ]
+      }
+    },
+    {
+      "blendMode": "Normal",
+      "id": "6EE3B9CD-EB97-4C65-9F29-5071BF593ABB",
+      "imageFile": "6EE3B9CD-EB97-4C65-9F29-5071BF593ABB.png",
+      "isGroup": false,
+      "isVisible": true,
+      "name": "多选示例图层 2",
+      "opacity": 1.0,
+      "transform": {
+        "flipX": false,
+        "flipY": false,
+        "origin": [
+          90.0,
+          60.0
+        ],
+        "rotation": 0.0,
+        "sampling": "Smooth",
+        "size": [
+          60.0,
+          80.0
+        ]
+      }
+    },
+    {
+      "blendMode": "Normal",
+      "id": "6B21D63C-7467-4DA1-A5BF-6AD5DBB86524",
+      "imageFile": "6B21D63C-7467-4DA1-A5BF-6AD5DBB86524.png",
+      "isGroup": false,
+      "isVisible": true,
+      "name": "多选示例图层 3",
+      "opacity": 1.0,
+      "transform": {
+        "flipX": false,
+        "flipY": false,
+        "origin": [
+          160.0,
+          60.0
+        ],
+        "rotation": 0.0,
+        "sampling": "Smooth",
+        "size": [
+          60.0,
+          80.0
+        ]
+      }
+    },
+    {
+      "blendMode": "Normal",
+      "id": "F1AD60EE-7F98-4A00-97AB-B297BED133B0",
+      "imageFile": "F1AD60EE-7F98-4A00-97AB-B297BED133B0.png",
+      "isGroup": false,
+      "isVisible": true,
+      "name": "多选示例图层 4",
+      "opacity": 1.0,
+      "transform": {
+        "flipX": false,
+        "flipY": false,
+        "origin": [
+          230.0,
+          60.0
+        ],
+        "rotation": 0.0,
+        "sampling": "Smooth",
+        "size": [
+          60.0,
+          80.0
+        ]
+      }
+    }
+  ],
+  "resolution": 72.0,
+  "version": 3,
+  "width": 320
+}

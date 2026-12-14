@@ -1,0 +1,81 @@
+﻿{
+    Document permissionsFixture=fixture;permissionsFixture.pixelSelection=marqueeSelection({180,110,220,150},MarqueeShape::Rectangle,false,640,400);
+    auto restartPermissions=[&](bool floating=true){chrome::mergedLayerClick.reset();reset();app.doc=permissionsFixture;if(!floating)app.doc.pixelSelection.reset();sync();requestRender();command(TransformControls);};
+    auto ownerPoint=[&](const std::string& owner,int x=145,std::optional<EffectKind> kind={}){int logical=-1,physical=-1;for(int i=0;i<int(app.rows.size());++i)if(app.doc.layers[app.rows[i].index].id==owner)logical=i;for(int i=0;i<int(app.listItems.size());++i)if(app.listItems[i].layerRow==logical&&app.listItems[i].effect==kind)physical=i;RECT r{};SendMessage(app.list,LB_GETITEMRECT,physical,LPARAM(&r));return POINT{app.u(x),(r.top+r.bottom)/2};};
+    auto permissionsEvent=[&](UINT message,POINT point){SendMessage(app.list,message,message==WM_LBUTTONUP?0:MK_LBUTTON,MAKELPARAM(point.x,point.y));};
+    struct ListWatch {int resets=0,doubles=0,menus=0,rightUps=0;} listWatch;
+    auto watchProc=+[](HWND w,UINT m,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR data)->LRESULT{auto& watch=*reinterpret_cast<ListWatch*>(data);if(m==LB_RESETCONTENT)++watch.resets;if(m==WM_LBUTTONDBLCLK)++watch.doubles;if(m==WM_ENTERMENULOOP)++watch.menus;if(m==WM_RBUTTONUP)++watch.rightUps;return DefSubclassProc(w,m,wp,lp);};
+    SetWindowSubclass(app.list,watchProc,990,DWORD_PTR(&listWatch));SetWindowSubclass(app.window,watchProc,990,DWORD_PTR(&listWatch));
+    struct WatchScope {HWND window;SUBCLASSPROC proc;~WatchScope(){RemoveWindowSubclass(app.window,proc,990);RemoveWindowSubclass(window,proc,990);}} watchScope{app.list,watchProc};
+    for(bool floating:{true,false}){
+        restartPermissions(floating);press(VK_RIGHT);auto draft=app.handleEdit->draft;auto token=app.handleEdit->token;auto selectedPixels=app.doc.pixelSelection;auto permissionRevision=app.doc.revision;auto source=app.doc.layers[0].image;
+        check(!IsWindowEnabled(ctl(Name))&&!IsWindowEnabled(ctl(BlendSelect))&&!IsWindowEnabled(ctl(Opacity))&&!IsWindowEnabled(ctl(LayerOpacityPercent))&&!IsWindowEnabled(ctl(AddLayerMask)),"pending floating and whole-layer transforms lock ordinary properties and mask creation together");
+        check(IsWindowEnabled(ctl(SizeW))&&IsWindowEnabled(ctl(Angle))&&IsWindowEnabled(ctl(Apply))&&IsWindowEnabled(ctl(TransformCancel)),"pending transaction retains transform controls and explicit apply cancel actions");
+        for(int id=New;id<=ClearLayerEffects;++id)if(transformRestrictedCommand(id)){
+            auto flags=GetMenuState(editorMenu(),id,MF_BYCOMMAND);if(flags!=UINT(-1))check((flags&MF_GRAYED)!=0,("pending edit menu disabled id="+std::to_string(id)).c_str());
+            command(id);check(app.handleEdit&&app.handleEdit->token==token&&samePlacement(app.handleEdit->draft,draft)&&app.doc.layers[0].image==source&&app.doc.revision==permissionRevision&&app.doc.pixelSelection==selectedPixels&&!app.history.canUndo(),("restricted command keeps transaction intact id="+std::to_string(id)).c_str());
+        }
+        bool amountOpened=false;promptSelectionAmount(FeatherSelection,[&](ImageSheet& sheet){amountOpened=true;SendMessage(sheet.window,WM_COMMAND,IDCANCEL,0);});
+        check(!amountOpened&&!applySelectionAmount(FeatherSelection,12),"direct feather parameter and apply entries obey pending edit permission without committing");
+        bool styleOpened=false,adjustmentOpened=false;showEffectsSheet(EffectKind::Shadow,[&](EffectsSheet& sheet){styleOpened=true;SendMessage(sheet.window,WM_COMMAND,IDCANCEL,0);});showLevelsSheet([&](LevelsSheet& sheet){adjustmentOpened=true;SendMessage(sheet.window,WM_COMMAND,IDCANCEL,0);});
+        check(!styleOpened&&!adjustmentOpened&&app.handleEdit&&app.handleEdit->token==token,"direct effects and adjustment parameter entries share transform permission");
+        beginBlend();previewOpacity(40,TB_THUMBTRACK);check(!app.blendTracking&&!app.opacityBefore&&app.handleEdit&&app.handleEdit->token==token,"direct blend and opacity preview cannot bypass locked controls");
+        SendMessage(app.window,WM_COMMAND,MAKEWPARAM(FeatherSelection,0),0);SendMessage(app.window,WM_COMMAND,MAKEWPARAM(BlendSelect,CBN_DROPDOWN),LPARAM(ctl(BlendSelect)));SendMessage(app.window,WM_HSCROLL,TB_THUMBTRACK,LPARAM(ctl(Opacity)));
+        check(app.handleEdit&&samePlacement(app.handleEdit->draft,draft)&&!app.blendTracking&&!app.opacityBefore&&!app.history.canUndo(),"menu notifications and trackbar messages cannot silently confirm a pending transform");
+        auto point=ownerPoint(app.active()->id);auto resets=listWatch.resets;permissionsEvent(WM_LBUTTONDOWN,point);permissionsEvent(WM_LBUTTONUP,point);permissionsEvent(WM_LBUTTONDBLCLK,point);permissionsEvent(WM_LBUTTONUP,point);sync();
+        check(app.handleEdit&&app.handleEdit->token==token&&GetFocus()==app.canvas&&listWatch.resets==resets&&!app.history.canUndo(),"same-target single and double clicks preserve transaction focus and native list contents");
+        check(chrome::layerTooltip(point)==tr(pendingTransformHint()),"pending tooltip describes edit restriction instead of promising a feather editor");
+        int beforeMenus=listWatch.menus;SetTimer(app.window,995,16,[](HWND,UINT,UINT_PTR,DWORD){EndMenu();});
+        for(UINT message:{WM_RBUTTONDOWN,WM_RBUTTONUP,WM_RBUTTONDBLCLK,WM_RBUTTONUP,WM_CONTEXTMENU})SendMessage(app.list,message,0,MAKELPARAM(point.x,point.y));
+        SendMessage(app.list,WM_CONTEXTMENU,WPARAM(app.list),MAKELPARAM(-1,-1));SendMessage(app.window,WM_CONTEXTMENU,WPARAM(app.list),MAKELPARAM(-1,-1));KillTimer(app.window,995);
+        check(app.handleEdit&&app.handleEdit->token==token&&samePlacement(app.handleEdit->draft,draft)&&app.doc.pixelSelection==selectedPixels&&app.doc.layers[0].image==source&&app.doc.revision==permissionRevision&&!app.history.canUndo()&&listWatch.menus==beforeMenus,"right press release double click and keyboard menu preserve the pending transform without entering ordinary menu");
+        check(text(ctl(Status)).find(tr(L"Pending transform (Enter / Esc)"))!=std::wstring::npos&&text(ctl(Status)).find(tr(L"Deselect"))==std::wstring::npos,"pending status explains confirmation and does not advertise unavailable deselection shortcuts");
+        check(press(VK_RIGHT)&&app.handleEdit->draft.x==draft.x+1,"same-target list click leaves arrow nudge attached to the pending draft");
+        if(floating){check(waitForDisplay(),"pending permissions screenshot has a complete floating frame");RedrawWindow(app.window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);smokeCapture(app.smokePath.wstring()+L".edit-permissions.png",app.window,true);}
+        press(VK_ESCAPE);check(!app.handleEdit&&app.doc.layers[0].image==item.image&&!app.history.canUndo()&&IsWindowEnabled(ctl(Name))&&IsWindowEnabled(ctl(Opacity))&&!(GetMenuState(editorMenu(),NewLayer,MF_BYCOMMAND)&MF_GRAYED),"cancel restores exact source and normal property menu availability");
+    }
+    // Real input: observe Windows-generated DBLCLK, and close any opened panel
+    // through a timer so a regression is reported rather than hanging the run.
+    static int permissionPanels=0;static const wchar_t* permissionExpected=nullptr;static bool permissionPanelCorrect=true;
+    // Real input requires the target surface to be exposed. Keep the owned
+    // test window above unrelated desktop windows only for this input scope.
+    struct ExposeNativeInput {bool wasTopmost;ExposeNativeInput():wasTopmost((GetWindowLongPtr(app.window,GWL_EXSTYLE)&WS_EX_TOPMOST)!=0){SetWindowPos(app.window,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);SetForegroundWindow(app.window);}~ExposeNativeInput(){if(!wasTopmost)SetWindowPos(app.window,HWND_NOTOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE);}};
+    auto nativePermissionsDouble=[&](POINT point,const wchar_t* expected=nullptr){
+        ExposeNativeInput expose;permissionPanels=0;permissionExpected=expected;permissionPanelCorrect=true;int doubleBefore=listWatch.doubles;POINT savedMouse{},screen=point;GetCursorPos(&savedMouse);ClientToScreen(app.list,&screen);SetForegroundWindow(app.window);SetFocus(app.canvas);SetCursorPos(screen.x,screen.y);
+        SetTimer(app.window,991,10,[](HWND owner,UINT,UINT_PTR,DWORD){for(auto name:{L"CompositorImageSheet",L"CompositorLevelsSheet",L"CompositorEffectsSheet"}){auto panel=FindWindow(name,nullptr);if(panel&&GetWindow(panel,GW_OWNER)==owner){++permissionPanels;permissionPanelCorrect&=permissionExpected&&std::wstring(name)==permissionExpected;SendMessage(panel,WM_COMMAND,IDCANCEL,0);}}});
+        INPUT clicks[4]={};for(int i=0;i<4;++i){clicks[i].type=INPUT_MOUSE;clicks[i].mi.dwFlags=i%2?MOUSEEVENTF_LEFTUP:MOUSEEVENTF_LEFTDOWN;}UINT sent=SendInput(4,clicks,sizeof(INPUT));auto until=GetTickCount64()+160;
+        do{MsgWaitForMultipleObjects(0,nullptr,FALSE,8,QS_ALLINPUT);MSG msg;while(PeekMessage(&msg,nullptr,0,0,PM_REMOVE))dispatchEditorMessage(msg);}while(GetTickCount64()<until);
+        KillTimer(app.window,991);SetCursorPos(savedMouse.x,savedMouse.y);check(sent==4&&listWatch.doubles==doubleBefore+1,"two real mouse clicks are classified by Windows as one double click");
+        check(permissionPanels==(expected?1:0)&&permissionPanelCorrect,"real double click opens only the editor belonging to the hit object");
+    };
+    auto nativePendingRight=[&](POINT point,bool menuExpected){
+        ExposeNativeInput expose;auto rightBefore=listWatch.rightUps,menusBefore=listWatch.menus;POINT saved{},screen=point;GetCursorPos(&saved);ClientToScreen(app.list,&screen);SetForegroundWindow(app.window);SetCursorPos(screen.x,screen.y);bool hitList=WindowFromPoint(screen)==app.list;
+        SetTimer(app.window,995,16,[](HWND,UINT,UINT_PTR,DWORD){EndMenu();});INPUT click[2]={};for(int i=0;i<2;++i){click[i].type=INPUT_MOUSE;click[i].mi.dwFlags=i?MOUSEEVENTF_RIGHTUP:MOUSEEVENTF_RIGHTDOWN;}UINT sent=SendInput(2,click,sizeof(INPUT));auto until=GetTickCount64()+120;
+        do{MsgWaitForMultipleObjects(0,nullptr,FALSE,8,QS_ALLINPUT);MSG msg;while(PeekMessage(&msg,nullptr,0,0,PM_REMOVE))dispatchEditorMessage(msg);}while(GetTickCount64()<until);
+        KillTimer(app.window,995);SetCursorPos(saved.x,saved.y);log<<"NATIVE_RIGHT sent="<<sent<<" hitList="<<hitList<<" foreground="<<(GetForegroundWindow()==app.window)<<" capture="<<(GetCapture()==app.canvas)<<" upsBefore="<<rightBefore<<" upsAfter="<<listWatch.rightUps<<"\n";check(hitList&&sent==2&&listWatch.rightUps==rightBefore+1,"real right click delivers both press and release through native message dispatch");log<<"CONTEXT expected="<<menuExpected<<" before="<<menusBefore<<" after="<<listWatch.menus<<" editable="<<layerFooterEditable()<<" rename="<<bool(layerRename.editor)<<" pending="<<bool(app.handleEdit)<<"\n";check(listWatch.menus==menusBefore+(menuExpected?1:0),"context gesture enters ordinary layer menu only after pending transform is resolved");
+    };
+    for(bool floating:{true,false}){
+        restartPermissions(floating);press(VK_RIGHT);auto rightToken=app.handleEdit->token;auto rightDraft=app.handleEdit->draft;auto rightOwner=app.active()->id;auto rightSelection=app.doc.pixelSelection;
+        nativePendingRight(ownerPoint(rightOwner),false);if(floating)nativePendingRight(ownerPoint(item.id),false);RECT listClient{};GetClientRect(app.list,&listClient);nativePendingRight({app.u(145),listClient.bottom-app.u(8)},false);
+        check(app.handleEdit&&app.handleEdit->token==rightToken&&samePlacement(app.handleEdit->draft,rightDraft)&&app.active()->id==rightOwner&&app.doc.pixelSelection==rightSelection&&!app.history.canUndo(),"right click on pending row another layer or blank space does not merge cancel or select another target");
+        PostMessage(app.list,WM_PAINT,0,0);press(VK_RETURN);check(!app.handleEdit&&app.history.canUndo(),"explicit Enter after protected right click still commits one transform");nativePendingRight(ownerPoint(item.id),true);command(Undo);check(app.doc.layers[0].image==item.image&&!app.history.canUndo(),"ordinary context menu remains available after confirmation and undo restores original pixels");
+    }
+    DWORD systemDoubleTime=GetDoubleClickTime();restartPermissions();auto floatID=app.active()->id;nativePermissionsDouble(ownerPoint(floatID));check(app.handleEdit&&app.doc.layers.size()==2&&!app.history.canUndo(),"real floating double click opens no arbitrary operation and does not confirm the draft");press(VK_ESCAPE);
+    // Feather remains an ordinary selection operation after the transaction.
+    promptSelectionAmount(FeatherSelection,[&](ImageSheet& sheet){SetDlgItemText(sheet.window,10,L"6");SendMessage(sheet.window,WM_COMMAND,IDOK,0);});check(app.doc.pixelSelection->feather==6&&app.doc.layers[0].image==item.image&&app.history.canUndo(),"ending transform restores ordinary feather selection editing");command(Undo);
+    nativePermissionsDouble(ownerPoint(item.id));check((layerRename.editor&&GetFocus()==layerRename.editor)&&!app.history.canUndo(),"ordinary image double click renames without pixel editing");
+    reset();insertLayer(app.doc,adjustmentLayer(app.doc,AdjustmentKind::Exposure));app.selection={};sync();requestRender();auto adjustmentID=app.active()->id;auto adjustmentBefore=app.active()->adjustment;
+    nativePermissionsDouble(ownerPoint(adjustmentID,55),L"CompositorLevelsSheet");check(app.active()->id==adjustmentID&&app.active()->adjustment==adjustmentBefore&&!app.history.canUndo(),"adjustment thumbnail first selects then edits correct parameters and cancel restores metadata");
+    nativePermissionsDouble(ownerPoint(adjustmentID));check((layerRename.editor&&GetFocus()==layerRename.editor)&&app.active()->adjustment==adjustmentBefore,"adjustment name double click renames instead of opening parameter editor");
+    reset();setSingleEffect(app.doc,item.id,EffectKind::Shadow,defaultEffect(EffectKind::Shadow));sync();requestRender();auto effectsBefore=app.active()->effects;
+    nativePermissionsDouble(ownerPoint(item.id,145,EffectKind::Shadow),L"CompositorEffectsSheet");check(effectSelected()&&app.effectSelection->kind==EffectKind::Shadow&&app.active()->effects==effectsBefore&&!app.history.canUndo(),"real effect first click selects and second edits the same style without rebuilding identity");
+    reset();Layer folder;folder.id=newID();folder.name=L"Folder rename";folder.isGroup=true;folder.width=640;folder.height=400;app.doc.layers.push_back(folder);app.doc.active=1;app.selection={};sync();
+    nativePermissionsDouble(ownerPoint(folder.id));check((layerRename.editor&&GetFocus()==layerRename.editor)&&!app.collapsedGroups.count(folder.id),"folder name double click renames as source without toggling expansion");
+    auto disclosure=ownerPoint(folder.id,35);permissionsEvent(WM_LBUTTONDOWN,disclosure);permissionsEvent(WM_LBUTTONUP,disclosure);check(app.collapsedGroups.count(folder.id)!=0,"folder arrow keeps independent expand collapse behavior");
+    restartPermissions();Layer lower=item;lower.id=newID();lower.name=L"Double click target";press(VK_ESCAPE);app.doc.layers.insert(app.doc.layers.begin(),lower);app.doc.active=1;app.selection={};sync();command(TransformControls);press(VK_RIGHT);auto target=ownerPoint(lower.id);
+    permissionsEvent(WM_LBUTTONDOWN,target);permissionsEvent(WM_LBUTTONUP,target);check(!app.handleEdit&&app.active()->id==lower.id&&app.history.canUndo()&&chrome::mergedLayerClick.has_value(),"selecting another target resolves floating transaction once and retains click identity");
+    permissionsEvent(WM_LBUTTONDOWN,target);permissionsEvent(WM_LBUTTONUP,target);check(app.active()->id==lower.id&&(layerRename.editor&&GetFocus()==layerRename.editor),"second click after temporary row removal edits the originally chosen layer");
+    chrome::mergedLayerClick=chrome::MergedLayerClick{app.doc.id,lower.id,app.doc.revision,GetTickCount()-systemDoubleTime-1,target,{},false,false};check(!chrome::openMergedLayerDouble(target),"expired identity handoff respects system double click interval");
+    check(GetDoubleClickTime()==systemDoubleTime,"edit routing never changes Windows double click settings");
+    chrome::mergedLayerClick.reset();reset();
+}

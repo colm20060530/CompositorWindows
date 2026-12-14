@@ -1,0 +1,20 @@
+build/
+dist/
+upstream/
+*.user
+test-results/
+releases/
+CompositorWindows.language
+CompositorWindows.language.layout
+CompositorWindows.language.shortcuts.json
+CompositorWindows.language.colors.json
+
+# Local development notes and historical QA captures
+/AGENTS.md
+/docs/*.txt
+/docs/*.png
+/docs/*.csv
+/docs/*.json
+/docs/qa-*/
+__pycache__/
+*.pyc

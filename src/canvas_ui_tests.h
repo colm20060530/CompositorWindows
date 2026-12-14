@@ -1,0 +1,74 @@
+{
+    auto canvasSaved=app.doc;auto canvasSelection=app.selection;auto canvasMask=app.maskTarget;auto canvasBindings=app.shortcuts;
+    auto canvasColors=app.commonColors;auto canvasFG=app.color,canvasBG=app.backgroundColor;auto canvasTool=app.tool;
+    BYTE canvasKeys[256],canvasPlain[256]={};GetKeyboardState(canvasKeys);SetKeyboardState(canvasPlain);
+    Document canvasFixture;canvasFixture.id=newID();canvasFixture.width=40;canvasFixture.height=24;canvasFixture.active=0;
+    Layer canvasLayer;canvasLayer.id=newID();canvasLayer.name=L"Canvas fixture";canvasLayer.width=40;canvasLayer.height=24;canvasLayer.image=std::make_shared<Image>(40,24);
+    for(int y=0;y<24;++y)for(int x=0;x<40;++x)canvasLayer.image->at(x,y)=solid(uint8_t(x*5),uint8_t(y*8),uint8_t((x+y)*3));
+    canvasLayer.mask=std::make_shared<GrayImage>(40,24,uint8_t(255));canvasLayer.mask->at(8,5)=0;canvasLayer.mask->at(20,10)=128;canvasLayer.maskLinked=false;canvasLayer.maskPlacement=Placement{2,0,40,24};canvasFixture.layers={canvasLayer};
+    app.doc=canvasFixture;app.selection={};app.maskTarget=canvasLayer.id;app.history.clear();app.tool=MoveTool;sync();fit();requestRender();
+    check(waitForDisplay(),"canvas fixture reaches renderer with independently placed mask");
+    auto canvasRevision=app.doc.revision;
+    auto canvasCancelled=showCanvasSize([&](CanvasSizeDialog& f){
+        check(!IsWindowEnabled(app.window)&&text(f.window)==tr(L"Canvas Size"),"localized canvas dialog disables its owner");
+        check(text(GetDlgItem(f.window,10))==L"40"&&text(GetDlgItem(f.window,11))==L"24"&&f.anchor==4&&f.extension==0,"canvas dialog starts with current dimensions centered transparent extension");
+        bool anchors=true;for(int i=0;i<9;++i)anchors&=GetDlgItem(f.window,100+i)!=nullptr;check(anchors&&!GetDlgItem(f.window,109),"native canvas dialog exposes exactly nine anchors");
+        SetDlgItemText(f.window,10,L"0");SendMessage(f.window,WM_COMMAND,IDOK,0);check(!f.done&&!IsWindowEnabled(GetDlgItem(f.window,IDOK)),"zero width cannot bypass disabled canvas confirmation");
+        SetDlgItemText(f.window,10,L"1e300");check(!IsWindowEnabled(GetDlgItem(f.window,IDOK)),"extreme finite numeric input remains safely rejected");
+        SetDlgItemText(f.window,10,L"nan");check(!f.fieldValid[0],"nonfinite canvas input is rejected");
+        SetDlgItemText(f.window,10,L"60");SendMessage(f.window,WM_COMMAND,108,0);
+        SendMessage(f.window,WM_COMMAND,IDCANCEL,0);
+    });
+    check(!canvasCancelled&&app.doc.revision==canvasRevision&&app.doc.width==40&&app.active()->image==canvasLayer.image&&!app.history.canUndo()&&IsWindowEnabled(app.window),"Cancel preserves pixels dimensions revision and history and re-enables editor");
+    auto canvasOptions=showCanvasSize([&](CanvasSizeDialog& f){
+        SendMessage(GetDlgItem(f.window,13),BM_SETCHECK,BST_CHECKED,0);SendMessage(f.window,WM_COMMAND,13,0);
+        check(text(GetDlgItem(f.window,10))==L"0"&&text(GetDlgItem(f.window,11))==L"0"&&IsWindowEnabled(GetDlgItem(f.window,IDOK)),"relative mode presents zero deltas as a valid unchanged canvas");
+        SetDlgItemText(f.window,10,L"20");SendMessage(GetDlgItem(f.window,14),BM_SETCHECK,BST_CHECKED,0);SendMessage(f.window,WM_COMMAND,14,0);
+        check(f.draft.width==60&&f.draft.height==36&&text(GetDlgItem(f.window,11))==L"12","aspect lock links relative dimension changes using original ratio");
+        SendMessage(GetDlgItem(f.window,12),CB_SETCURSEL,1,0);SendMessage(f.window,WM_COMMAND,MAKEWPARAM(12,CBN_SELCHANGE),0);
+        check(text(GetDlgItem(f.window,10))==L"50"&&text(GetDlgItem(f.window,11))==L"50","relative percent describes enlargement relative to each original axis");
+        SendMessage(GetDlgItem(f.window,12),CB_SETCURSEL,2,0);SendMessage(f.window,WM_COMMAND,MAKEWPARAM(12,CBN_SELCHANGE),0);
+        SetDlgItemText(f.window,10,canvasNumber(40./f.draft.resolution).c_str());check(std::abs(f.draft.width-80)<1e-6&&std::abs(f.draft.height-48)<1e-6,"physical units convert through document resolution and retain aspect lock");
+        SendMessage(f.window,WM_COMMAND,100,0);SendMessage(GetDlgItem(f.window,15),CB_SETCURSEL,5,0);SendMessage(f.window,WM_COMMAND,MAKEWPARAM(15,CBN_SELCHANGE),0);
+        check(IsWindowEnabled(GetDlgItem(f.window,16)),"custom canvas extension activates reusable dark picker");
+        showColorPicker([&](ColorPicker& p){check(!IsWindowEnabled(f.window)&&!IsWindowEnabled(app.window)&&text(p.window)==tr(L"Extension Color"),"nested extension picker disables canvas dialog while main editor stays disabled");SetDlgItemText(p.window,10,L"#124578");SendMessage(p.window,WM_COMMAND,IDOK,0);},false,&f.custom,f.window);
+        check(f.custom==RGB(18,69,120)&&app.color==canvasFG&&app.backgroundColor==canvasBG&&IsWindowEnabled(f.window)&&!IsWindowEnabled(app.window),"accepting extension color restores nested owner and leaves paint colors unchanged");
+        showColorPicker([&](ColorPicker& p){SetDlgItemText(p.window,10,L"#ABCDEF");SendMessage(p.window,WM_COMMAND,IDCANCEL,0);},false,&f.custom,f.window);
+        check(f.custom==RGB(18,69,120),"cancelling extension picker preserves previous extension color");
+        refreshCanvasSize(f);RedrawWindow(f.window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);smokeCapture(app.smokePath.wstring()+L".canvas-size.png",f.window,true);
+        SendMessage(f.window,WM_COMMAND,IDOK,0);
+    });
+    check(canvasOptions&&canvasOptions->width==80&&canvasOptions->height==48&&canvasOptions->anchor==0&&canvasOptions->fill&&canvasOptions->fill->r==18,"OK returns rounded final dimensions anchor and custom fill");
+    check(app.doc.width==40&&app.doc.revision==canvasRevision&&!app.history.canUndo(),"accepted draft does not mutate document before apply");
+    check(applyCanvasSize(*canvasOptions)&&app.doc.width==80&&app.doc.height==48&&app.doc.layers.size()==2&&app.doc.active==1&&app.maskTarget==canvasLayer.id,"canvas resize commits extension at bottom while retaining active mask");
+    check(app.active()->image==canvasLayer.image&&app.active()->mask==canvasLayer.mask&&app.active()->maskPlacement->x==2&&app.doc.layers.front().name==tr(L"Canvas Extension"),"canvas resize preserves source pixels independent mask and localized extension name");
+    auto resizedCanvasRevision=app.doc.revision;auto resizedCanvasPixels=composite(app.doc);
+    check(waitForDisplay()&&app.display->width==80&&app.display->height==48,"worker publishes new canvas dimensions after resize");
+    command(Undo);check(app.doc.width==40&&app.doc.height==24&&app.doc.layers.size()==1&&!app.history.canUndo(),"one undo restores pre-resize canvas and removes extension");
+    command(Redo);check(app.doc.width==80&&app.doc.height==48&&app.doc.revision==resizedCanvasRevision,"redo restores completed resize revision and dimensions");
+    check(!applyCanvasSize({80,48})&&app.doc.revision==resizedCanvasRevision,"unchanged canvas confirmation does not create extra document revision");
+    app.maskTarget=canvasLayer.id;command(CanvasClockwise);
+    check(app.doc.width==48&&app.doc.height==80&&app.maskTarget==canvasLayer.id&&app.active()->image==canvasLayer.image,"whole canvas clockwise command swaps dimensions without resampling or losing mask target");
+    auto clockwisePixels=composite(app.doc);bool correctRotation=true;for(int y=0;y<48;++y)for(int x=0;x<80;++x)correctRotation&=memcmp(&resizedCanvasPixels.at(x,y),&clockwisePixels.at(47-y,x),4)==0;
+    check(correctRotation,"native rotation command produces exact pixel permutation including independently transformed mask");
+    command(CanvasCounterclockwise);auto canvasRestored=composite(app.doc);check(memcmp(canvasRestored.pixels.data(),resizedCanvasPixels.pixels.data(),canvasRestored.pixels.size()*4)==0,"native counterclockwise command restores expanded masked composition");
+    command(CanvasFlipHorizontal);auto canvasFlipped=composite(app.doc);bool correctFlip=true;for(int y=0;y<48;++y)for(int x=0;x<80;++x)correctFlip&=memcmp(&resizedCanvasPixels.at(x,y),&canvasFlipped.at(79-x,y),4)==0;
+    check(correctFlip,"whole canvas horizontal flip mirrors extension artwork and independent mask together");
+    command(CanvasFlipHorizontal);command(CanvasFlipVertical);command(CanvasFlipVertical);canvasRestored=composite(app.doc);
+    check(memcmp(canvasRestored.pixels.data(),resizedCanvasPixels.pixels.data(),canvasRestored.pixels.size()*4)==0,"two vertical flips and horizontal inverse retain full composition");
+    auto canvasProject=app.smokePath.parent_path()/L"canvas-operations.comp";saveProject(app.doc,canvasProject);auto canvasReopened=loadProject(canvasProject);auto reopenedPixels=composite(canvasReopened);
+    check(memcmp(reopenedPixels.pixels.data(),canvasRestored.pixels.data(),canvasRestored.pixels.size()*4)==0&&canvasReopened.layers[canvasReopened.active].maskPlacement.has_value(),"canvas operations survive editable project save and reopen");
+    check(shortcutChord(*shortcutDefinition(CanvasSize),{})==ShortcutChord{'C',3}&&shortcutCommand({'C',3},{})==CanvasSize&&!reservedShortcut({'C',3}),"canvas size keeps source and PS Ctrl Alt C default without AltGr reservation conflict");
+    // Earlier native modal loops pump OS key state. The synthetic F8 below
+    // explicitly represents a plain key, regardless of physical modifiers.
+    app.shortcuts["canvas-clockwise"]={VK_F8,0};SetFocus(app.canvas);SetKeyboardState(canvasPlain);MSG canvasKey{};canvasKey.message=WM_KEYDOWN;canvasKey.wParam=VK_F8;
+    auto canvasTestFocus=GetFocus();auto canvasTestChord=currentShortcut(VK_F8);bool canvasTestHandled=key(canvasKey);
+    log<<"CANVAS-F8 focus="<<(canvasTestFocus==app.canvas)<<" modifiers="<<canvasTestChord.modifiers<<" handled="<<canvasTestHandled<<" dimensions="<<app.doc.width<<"x"<<app.doc.height<<"\n";log.flush();
+    check(canvasTestHandled&&app.doc.width==48&&app.doc.height==80,"custom whole canvas shortcut dispatches native command");
+    SetFocus(ctl(Name));auto focusedRevision=app.doc.revision;check(!key(canvasKey)&&app.doc.revision==focusedRevision,"editor text field does not dispatch custom canvas shortcut");SetFocus(app.canvas);
+    SetTimer(app.window,85,40,[](HWND w,UINT,UINT_PTR,DWORD){auto dialog=FindWindow(L"CompositorCanvasSize",nullptr);if(dialog){KillTimer(w,85);PostMessage(dialog,WM_KEYDOWN,VK_ESCAPE,0);}});
+    BYTE canvasCtrlAlt[256]={};canvasCtrlAlt[VK_CONTROL]=0x80;canvasCtrlAlt[VK_MENU]=0x80;SetKeyboardState(canvasCtrlAlt);canvasKey.wParam='C';
+    check(key(canvasKey)&&app.doc.revision==focusedRevision&&IsWindowEnabled(app.window),"Ctrl Alt C opens native modal canvas dialog and Escape cancels without changes");SetKeyboardState(canvasPlain);
+    check(waitForDisplay(),"final canvas operations screenshot waits for final worker result");RedrawWindow(app.window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);smokeCapture(app.smokePath.wstring()+L".canvas-operations.png");
+    app.doc=canvasSaved;app.selection=canvasSelection;app.maskTarget=canvasMask;app.shortcuts=canvasBindings;app.color=canvasFG;app.backgroundColor=canvasBG;app.commonColors=canvasColors;app.tool=canvasTool;app.history.clear();SetKeyboardState(canvasKeys);sync();fit();requestRender();
+}

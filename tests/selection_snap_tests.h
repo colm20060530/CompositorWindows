@@ -1,0 +1,27 @@
+#pragma once
+#include "../src/selection_snap.h"
+static void selectionSnapTests(){
+    Document d;d.id=newID();d.width=100;d.height=80;d.active=0;auto l=layer(20,10,solid(40,80,120));l.x=30;l.y=20;d.layers={l};SnapPreferences prefs{true,true,true,false,false};
+    auto targets=selectionSnapTargets(d,prefs);check(targets.xs==std::vector<double>({0,100,30,50})&&targets.ys==std::vector<double>({0,80,20,30}),"crop and selection targets omit layer and canvas centers");
+    auto transform=transformSnapTargets(d,{},prefs);check(transform.xs==std::vector<double>({0,100,50,30,40,50}),"layer transforms retain center target order after shared target refactor");
+    d.layers[0].rotation=90;targets=selectionSnapTargets(d,prefs);check(targets.xs==std::vector<double>({0,100,35,45})&&targets.ys==std::vector<double>({0,80,15,35}),"selection target layer edges use rotated bounding rectangle");
+    d.layers[0].visible=false;check(selectionSnapTargets(d,prefs).xs==std::vector<double>({0,100}),"hidden layer edges cannot attract crop and marquee");d.layers[0].visible=true;d.layers[0].rotation=0;
+    d.guides={{newID(),GuideAxis::Vertical,62.5},{newID(),GuideAxis::Horizontal,43}};prefs={true,false,false,true,true};targets=selectionSnapTargets(d,prefs,true,true,LayoutGrid(25,5));check(targets.xs.size()==22&&targets.xs.back()==62.5&&targets.ys.back()==43,"grid subdivisions and fractional guides supplement edge targets");
+    check(selectionSnapTargets(d,prefs,false,false).xs.empty(),"hidden extras do not attract crop or selection");prefs.enabled=false;check(selectionSnapTargets(d,prefs,true,true).xs.empty(),"master switch excludes all selection targets");prefs.enabled=true;
+    SnapLines lines;auto p=snappedSelectionPoint({29,42},{{30,31},{43}},2,lines);check(p.x==30&&p.y==43&&lines.x==30&&lines.y==43,"marquee point chooses nearest independent axes");p=snappedSelectionPoint({30,42},{{30},{43}},0,lines);check(p.x==30&&p.y==42&&lines.x==30&&!lines.y,"exact point target may snap at zero tolerance");p=snappedSelectionPoint({29,42},{{30},{43}},.5,lines);check(p.x==29&&p.y==42&&!lines.x&&!lines.y,"point outside tolerance leaves no stale hints");
+    p=snappedSelectionPoint({30,40},{{29,31},{39,41}},2,lines);check(p.x==29&&p.y==39,"point ties retain first target order");p=snappedSelectionPoint({30,40},{{30},{40}},-1,lines);check(p.x==30&&p.y==40&&!lines.x&&!lines.y,"invalid negative tolerance does not generate alignment hints");
+    auto selection=marqueeSelection({10,10,30,30},MarqueeShape::Rectangle,false,100,80);auto original=selection;
+    auto offset=snappedSelectionOffset(selection,{7.4,9.6},{{30},{50}},3,lines);check(offset.x==10&&offset.y==10&&lines.x==30&&!lines.y,"moving outline center aligns to edge target after offset rounding");
+    offset=snappedSelectionOffset(selection,{7,7},{{40},{40}},4,lines);check(offset.x==10&&offset.y==10&&lines.x==40&&lines.y==40,"outline right and bottom can independently align to targets");
+    offset=snappedSelectionOffset(selection,{7,0},{{40},{11}},4,lines,true,false);check(offset.x==10&&offset.y==0&&lines.x==40&&!lines.y,"Shift horizontal movement leaves locked vertical axis unsnapped");
+    offset=snappedSelectionOffset(selection,{0,7},{{11},{40}},4,lines,false,true);check(offset.x==0&&offset.y==10&&!lines.x&&lines.y==40,"Shift vertical movement leaves locked horizontal axis unsnapped");
+    auto moved=movedPixelSelection(selection,4,3);offset=snappedSelectionOffset(moved,{7,7},{{40},{40}},2,lines);check(offset.x==6&&offset.y==7,"outline attraction incorporates existing selection offsets");
+    offset=snappedSelectionOffset(selection,{-9.2,-9.8},{{0},{0}},2,lines);check(offset.x==-10&&offset.y==-10&&lines.x==0&&lines.y==0,"outline can align to origin with negative move");
+    offset=snappedSelectionOffset(selection,{0,0},{{10},{10}},2,lines);check(offset.x==0&&offset.y==0,"exact already aligned outline retains zero offset");
+    offset=snappedSelectionOffset({}, {1.4,2.8},{{0},{0}},10,lines);check(offset.x==1&&offset.y==3&&!lines.x&&!lines.y,"absent selection cannot attract or retain hints");
+    auto empty=marqueeSelection({0,0,0,0},MarqueeShape::Rectangle,false,100,80);offset=snappedSelectionOffset(empty,{1.4,2.8},{{0},{0}},10,lines);check(offset.x==1&&offset.y==3&&!lines.x&&!lines.y,"explicit empty selection does not invent movable geometry");
+    auto feathered=std::make_shared<PixelSelection>(*selection);feathered->feather=10;offset=snappedSelectionOffset(feathered,{7,7},{{40},{40}},4,lines);check(offset.x==10&&offset.y==10&&selection==original&&selection->offsetX==0,"feather does not expand source outline snapping bounds or mutate original");
+    auto odd=marqueeSelection({10,10,31,31},MarqueeShape::Rectangle,false,100,80);offset=snappedSelectionOffset(odd,{7,7},{{30},{30}},3,lines);check(offset.x==9.5&&offset.y==9.5,"geometry helper preserves half-pixel center result for native quantization");
+    offset=snappedSelectionOffset(selection,{7,7},{{40},{40}},4,lines,false,false);check(offset.x==7&&offset.y==7&&!lines.x&&!lines.y,"both disabled movement axes remain unconstrained");
+    auto cropTargets=selectionSnapTargets(d,{true,false,false,true,false});CropDrag cropDrag{{10,10},{0,0,100,80},-2};CropSnap snap{cropTargets.xs,cropTargets.ys,3};auto cropped=snap.apply(cropDrag.updated({61,42}),cropDrag,{61,42});check(cropped.right()==62.5&&cropped.bottom()==43,"existing crop algorithm accepts shared fractional guide targets");
+}

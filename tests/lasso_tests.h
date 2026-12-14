@@ -1,0 +1,35 @@
+#include "../src/lasso_ops.h"
+static void lassoTests(const fs::path& root){
+    auto square=[](double x,double y,double side){return std::vector<LassoPoint>{{x,y},{x+side,y},{x+side,y+side},{x,y+side}};};
+    auto shape=[](const std::vector<LassoPoint>& points,bool aa=true){return lassoSelection(points,aa,100,100);};
+    LassoDraft draft;draft.kind=LassoKind::Polygonal;check(draft.extend({10,10})&&!draft.extend({10.1,10.1})&&draft.extend({10.25,10}),"lasso skips points closer than quarter pixel and accepts exact threshold");
+    draft.points=square(10,10,80);draft.cursor=LassoPoint{1,1};draft.removeLast();check(draft.points.size()==3&&draft.usable(),"polygon corners can be removed while keeping valid draft");draft.removeLast();check(!draft.usable(),"two lasso vertices cannot enclose a draft");draft.removeLast();draft.removeLast();check(draft.points.empty(),"last polygon corner can be removed without underflow");
+    for(auto p:std::vector<LassoPoint>{{NAN,1},{1,INFINITY},{1000001,0}})rejects([&]{draft.extend(p);},"invalid lasso point rejects before appending draft");
+    draft.points.assign(65536,{1,1});rejects([&]{draft.extend({2,2});},"lasso draft vertex budget rejects atomically");check(draft.points.size()==65536,"vertex budget preserves existing draft");
+    auto a=shape(square(10,10,40));check(a->coverage(30,30)==1&&a->coverage(70,70)==0,"author freehand square selects interior only");
+    auto b=combinePixelSelection(a,shape(square(50,50,40)),PixelSelectionMode::Add);check(b->coverage(30,30)==1&&b->coverage(70,70)==1,"author add lasso keeps both regions");
+    b=combinePixelSelection(b,shape(square(20,20,20)),PixelSelectionMode::Subtract);check(b->coverage(30,30)==0&&b->coverage(15,15)==1,"author subtract lasso removes enclosed region only");
+    b=combinePixelSelection(b,shape(square(60,10,20)),PixelSelectionMode::Replace);check(b->coverage(70,20)==1&&b->coverage(70,70)==0&&b->coverage(15,15)==0,"author replace lasso discards previous regions");
+    auto clipped=shape(square(-50,-50,100));check(clipped->mask->bounds.left==0&&clipped->mask->bounds.top==0&&clipped->mask->bounds.right==50&&clipped->coverage(0,0)==1,"lasso clips negative and outside points to canvas");
+    auto off=shape(square(150,150,30));check(off->empty(),"off-canvas lasso produces explicit empty selection");
+    check(!combinePixelSelection({},a,PixelSelectionMode::Subtract),"subtract lasso from nil creates no selection");check(combinePixelSelection(a,shape(square(0,0,60)),PixelSelectionMode::Subtract)->empty(),"lasso subtraction can leave explicit empty selection");
+    auto reverse=square(10,10,40);std::reverse(reverse.begin(),reverse.end());check(samePixelSelection(a,shape(reverse)),"winding fill is independent of outline direction");
+    auto twice=square(10,10,40);auto loop=twice;twice.insert(twice.end(),loop.begin(),loop.end());check(samePixelSelection(a,shape(twice)),"nonzero winding selects doubled outline instead of even-odd cancellation");
+    std::vector<LassoPoint> concave={{10,10},{90,10},{90,30},{30,30},{30,90},{10,90}};auto concaveMask=shape(concave);check(concaveMask->coverage(20,70)==1&&concaveMask->coverage(70,20)==1&&concaveMask->coverage(70,70)==0,"concave polygon fills both arms and preserves open corner");
+    auto crossing=shape({{10,10},{90,90},{10,90},{90,10}});check(crossing->coverage(50,20)==1&&crossing->coverage(50,80)==1&&crossing->coverage(20,50)==0,"self-crossed outline fills both winding lobes");
+    auto flat=shape({{10,10},{30,30},{50,50}});check(flat->empty(),"collinear outline with nonzero bounds has explicit empty coverage");
+    check(shape({{1,1}})->empty()&&shape({{1,1},{90,90}})->empty(),"one or two points never allocate filled polygon");
+    std::vector<LassoPoint> triangle={{0,0},{100,0},{0,100}};auto aa=shape(triangle),hard=shape(triangle,false);bool fractional=false,binary=true;for(int x=0;x<100;++x){double v=aa->coverage(x,99-x);fractional|=v>0&&v<1;v=hard->coverage(x,99-x);binary&=v==0||v==1;}
+    check(fractional&&binary,"author triangle antialias option switches fractional versus hard coverage");
+    auto decimal=shape(square(10.25,10.25,20));check(decimal->coverage(10,10)==9/16.&&decimal->coverage(30,10)==3/16.,"lasso retains subpixel points instead of integer marquee rounding");
+    std::vector<LassoPoint> verify={{3.3,4.2},{94.6,13.7},{24.2,30.1},{86.7,90.5},{5.1,85.8}};auto numerical=shape(verify);bool independent=true;
+    for(int y=0;y<100;++y)for(int x=0;x<100;++x){int n=0;for(int sy=0;sy<4;++sy)for(int sx=0;sx<4;++sx){double xx=x+(sx+.5)/4,yy=y+(sy+.5)/4;int winding=0;for(size_t i=0;i<verify.size();++i){auto p=verify[i],q=verify[(i+1)%verify.size()];double cross=(q.x-p.x)*(yy-p.y)-(xx-p.x)*(q.y-p.y);if(p.y<=yy&&q.y>yy&&cross>0)++winding;if(p.y>yy&&q.y<=yy&&cross<0)--winding;}n+=winding!=0;}independent&=numerical->coverage(x,y)==n/16.;}
+    check(independent,"scan conversion matches independent winding cross-product oracle on 160000 subpixel samples");
+    Document d;d.id=newID();d.width=d.height=100;d.active=0;d.layers={layer(100,100,solid(20,60,120))};d.pixelSelection=concaveMask;auto original=d.layers[0].image;
+    editSelectedPixels(d,false,SelectionPixelEdit::Clear,{});check(d.layers[0].image->at(20,70).a==0&&d.layers[0].image->at(70,70).a==255&&original->at(20,70).a==255,"lasso delete clips pixels and preserves source snapshot");
+    History history;history.push(d);d.pixelSelection=b;check(history.undo(d)&&d.pixelSelection==concaveMask&&history.redo(d)&&d.pixelSelection==b,"lasso selections share immutable undo redo snapshots");
+    saveProject(d,root/L"lasso-edits.comp");auto loaded=loadProject(root/L"lasso-edits.comp");check(!loaded.pixelSelection&&loaded.layers[0].image->at(20,70).a==0&&loaded.layers[0].image->at(70,70).a==255,"lasso edits persist while temporary outline is not serialized");
+    auto settings=root/L"old-lasso.shortcuts.json";{std::ofstream out(settings);out<<R"({"version":1,"overrides":{"brush-tool":{"key":76,"modifiers":0}}})";}ShortcutOverrides keys;check(loadShortcuts(settings,keys)&&shortcutCommand({'L',0},keys)==BrushTool&&!shortcutChord(*shortcutDefinition(LassoTool),keys).key,"new L default preserves older explicit custom binding");
+    auto start=std::chrono::steady_clock::now();std::vector<LassoPoint> large;for(int i=0;i<2000;++i){double angle=i*6.283185307179586/2000;large.push_back({1024+1000*std::cos(angle),1024+1000*std::sin(angle)});}auto largeMask=lassoSelection(large,true,2048,2048);auto outlines=selectionOutlines(*largeMask->mask);auto ms=std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::steady_clock::now()-start).count();std::cout<<"LASSO 2000 vertices / 2048x2048 AA plus outline: "<<ms<<" ms\n";check(outlines.size()==1&&largeMask->coverage(1024,1024)==1,"large freehand polygon scan converts to one closed outline");
+    std::vector<LassoPoint> budget;for(int i=0;i<5000;++i)budget.push_back({double(i%100),i%2?100.:0.});rejects([&]{shape(budget);},"pathological active-edge complexity is rejected without unbounded work");
+}

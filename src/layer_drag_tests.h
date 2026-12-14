@@ -1,0 +1,70 @@
+// Actual Win32 mouse/capture/keyboard routing tests. Included inside smokeChecks.
+{
+    auto resetDrag=[&]{chrome::cancelLayerDrag();resetBatch();app.tool=MoveTool;sync();SendMessage(app.list,LB_SETTOPINDEX,0,0);};
+    auto pointFor=[&](const std::string& id,int percent=40){
+        int row=-1;for(int r=0;r<int(app.rows.size());++r)if(app.doc.layers[app.rows[r].index].id==id){row=r;break;}
+        if(row<0)throw std::runtime_error("Drag test row missing.");RECT r{},client{};GetClientRect(app.list,&client);SendMessage(app.list,LB_GETITEMRECT,row,LPARAM(&r));
+        if(r.top<0||r.bottom>client.bottom){SendMessage(app.list,LB_SETTOPINDEX,row,0);SendMessage(app.list,LB_GETITEMRECT,row,LPARAM(&r));}
+        return POINT{app.u(150),r.top+(r.bottom-r.top)*percent/100};
+    };
+    auto dragKeys=[&](bool alt){BYTE keys[256]={};keys[VK_MENU]=alt?0x80:0;SetKeyboardState(keys);};
+    auto dragDown=[&](const std::string& id,bool alt=false){dragKeys(alt);SetFocus(app.list);auto p=pointFor(id);SendMessage(app.list,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(p.x,p.y));return p;};
+    auto dragMove=[&](POINT p){SendMessage(app.list,WM_MOUSEMOVE,MK_LBUTTON,MAKELPARAM(p.x,p.y));};
+    auto dragUp=[&](POINT p){SendMessage(app.list,WM_LBUTTONUP,0,MAKELPARAM(p.x,p.y));SetKeyboardState(selectionSavedKeys);};
+    auto a=multiDoc.layers[0].id,c=multiDoc.layers[2].id,top=multiDoc.layers[3].id;
+    resetDrag();auto start=dragDown(a);check(chrome::layerDrag.pending&&!chrome::layerDrag.active&&GetCapture()==app.list,"layer press captures mouse without beginning document edit");
+    dragMove({start.x+1,start.y+1});dragUp({start.x+1,start.y+1});
+    check(app.doc.layers.size()==4&&app.doc.revision==multiDoc.revision&&!app.history.canUndo()&&!chrome::layerDrag.pending&&GetCapture()!=app.list,"below-threshold click never reorders or leaves mouse capture");
+    resetDrag();dragDown(a);auto dest=pointFor(top,3);dragMove(dest);
+    check(chrome::layerDrag.active&&chrome::layerDrag.target&&chrome::layerDrag.target->above==top&&!chrome::layerDrag.into,"native drag resolves insertion line above target row");
+    check(app.doc.layers.front().id==a&&app.doc.revision==multiDoc.revision&&!app.history.canUndo(),"hover insertion feedback keeps live order revision and undo unchanged");
+    check(app.notice==L"Release to move layers here. Alt copies; Esc cancels.","valid drag publishes localized move guidance");
+    check(waitForDisplay(),"drag insertion QA capture has complete render");RedrawWindow(app.window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);smokeCapture(app.smokePath.wstring()+L".drag.png");dragUp(dest);
+    check(app.doc.layers.back().id==a&&app.selection.ids==std::set<std::string>{a}&&!chrome::layerDrag.pending&&GetCapture()!=app.list,"native mouse release reorders and selects moved root then clears capture");
+    auto movedRevision=app.doc.revision;command(Undo);check(app.doc.layers[0].id==a&&!app.history.canUndo(),"native reorder is one undo entry");command(Redo);check(app.doc.layers.back().id==a&&app.doc.revision==movedRevision,"native reorder redo restores exact revision and order");
+    auto dragPackage=app.smokePath.parent_path()/L"ui-drag.comp";saveProject(app.doc,dragPackage);auto reopen=loadProject(dragPackage);check(reopen.layers.back().id==a,"native drag layer order survives save reopen");
+    resetDrag();clickSelection(0);clickSelection(2,true);dragDown(c);check(app.selection.ids.size()==2,"pressing selected multi row preserves all roots for pending drag");
+    dest=pointFor(top,3);dragMove(dest);dragUp(dest);
+    check(app.doc.layers[2].id==a&&app.doc.layers[3].id==c&&app.selection.ids==std::set<std::string>{a,c},"native multi drag moves every selected root in panel order");
+    command(Undo);check(app.doc.layers.size()==4&&!app.history.canUndo()&&app.doc.layers[2].id==c,"native multi drag undoes all moved roots together");
+    resetDrag();Layer folder;folder.id=newID();folder.name=tr(L"Folder ")+std::wstring(L"Drag");folder.isGroup=true;folder.width=320;folder.height=240;app.doc.layers.push_back(folder);app.collapsedGroups.insert(folder.id);sync();
+    dragDown(a);dest=pointFor(folder.id,50);dragMove(dest);
+    check(chrome::layerDrag.target&&chrome::layerDrag.into&&chrome::layerDrag.target->parent==folder.id,"folder middle shows into-folder target even when collapsed");
+    RedrawWindow(app.window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);smokeCapture(app.smokePath.wstring()+L".drag-folder.png");dragUp(dest);
+    check(app.doc.layers[layerIndex(app.doc,a)].parentID==folder.id&&!app.collapsedGroups.count(folder.id),"drop into collapsed folder moves layer and expands destination");
+    check(memcmp(composite(app.doc).pixels.data(),multiBefore.pixels.data(),multiBefore.pixels.size()*4)==0,"folder drop preserves separated pixels at unit group opacity");
+    command(Undo);check(app.doc.layers[layerIndex(app.doc,a)].parentID.empty()&&!app.history.canUndo(),"native folder insertion undoes in one step");command(Redo);
+    dragDown(a);dest=pointFor(top,3);dragMove(dest);dragUp(dest);
+    check(app.doc.layers[layerIndex(app.doc,a)].parentID.empty()&&app.doc.layers[layerIndex(app.doc,folder.id)].isGroup,"root insertion line moves child out without deleting folder");
+    command(Undo);check(app.doc.layers[layerIndex(app.doc,a)].parentID==folder.id,"move out of folder undo restores original parent");
+    app.history.clear();auto folderDoc=app.doc;dragDown(folder.id);dest=pointFor(a,3);dragMove(dest);
+    check(!chrome::layerDrag.target&&app.notice==L"Cannot drop here. Esc cancels.","folder into its own child displays forbidden drop feedback");dragUp(dest);
+    check(app.doc.layers.size()==folderDoc.layers.size()&&app.doc.layers[layerIndex(app.doc,a)].parentID==folder.id&&!app.history.canUndo(),"forbidden ancestor drop preserves hierarchy without undo");
+    resetDrag();dragDown(a);dest=pointFor(top,3);dragMove(dest);MSG escape{};escape.message=WM_KEYDOWN;escape.wParam=VK_ESCAPE;bool escapeHandled=key(escape);SetKeyboardState(selectionSavedKeys);
+    check(escapeHandled&&!chrome::layerDrag.pending&&GetCapture()!=app.list&&!app.history.canUndo()&&app.doc.layers.front().id==a,"Escape from actual keyboard dispatcher cancels drag without data edit");
+    resetDrag();dragDown(a);dest=pointFor(top,3);dragMove(dest);SetCapture(app.canvas);SetKeyboardState(selectionSavedKeys);
+    check(!chrome::layerDrag.pending&&!app.history.canUndo()&&app.doc.layers.front().id==a,"lost native mouse capture cancels layer drag safely");ReleaseCapture();
+    resetDrag();dragDown(a);RECT client{};GetClientRect(app.list,&client);dest={-app.u(20),client.bottom/2};dragMove(dest);dragUp(dest);
+    check(app.doc.layers.front().id==a&&!app.history.canUndo()&&!chrome::layerDrag.pending,"release outside layer panel cancels drag without moving layer");
+    resetDrag();dragDown(a,true);dest=pointFor(top,3);dragMove(dest);
+    check(chrome::layerDrag.target&&chrome::layerDrag.copying&&app.notice==L"Release to copy layers here. Esc cancels.","Alt drag offers copy feedback before mutation");dragUp(dest);auto copiedID=app.active()->id;
+    check(app.doc.layers.size()==5&&app.doc.layers.front().id==a&&app.doc.layers.back().id==copiedID&&copiedID!=a&&app.selection.ids==std::set<std::string>{copiedID},"Alt mouse release copies root at insertion target and selects copy");
+    check(app.doc.layers.back().image==multiDoc.layers[0].image,"Alt copied layer initially shares immutable image buffer");
+    command(Undo);check(app.doc.layers.size()==4&&!app.history.canUndo(),"Alt copy and placement is one undo entry");command(Redo);check(app.doc.layers.size()==5&&app.active()->id==copiedID,"Alt drag redo restores copied stable identity");
+    resetDrag();dragDown(a);dest=pointFor(top,3);dragMove(dest);dragKeys(true);MSG altKey{};altKey.message=WM_SYSKEYDOWN;altKey.wParam=VK_MENU;bool altHandled=key(altKey);
+    check(altHandled&&chrome::layerDrag.copying,"pressing Alt during tracking switches move to copy via dispatcher");dragKeys(false);altKey.message=WM_SYSKEYUP;bool altUpHandled=key(altKey);
+    check(altUpHandled&&!chrome::layerDrag.copying,"releasing Alt restores move without opening menu bar");dragUp(dest);check(app.doc.layers.size()==4&&app.doc.layers.back().id==a,"release after Alt toggle commits chosen final move operation");
+    resetDrag();command(GroupActive);auto groupID=app.active()->id;app.collapsedGroups.insert(groupID);sync();app.history.clear();dragDown(groupID,true);dest=pointFor(top,3);dragMove(dest);dragUp(dest);auto groupCopy=app.active()->id;
+    check(app.doc.layers.size()==7&&app.active()->isGroup&&groupCopy!=groupID&&app.collapsedGroups.count(groupCopy),"Alt folder drag copies complete subtree and preserves collapsed state");
+    check(std::count_if(app.doc.layers.begin(),app.doc.layers.end(),[&](const Layer& l){return l.parentID==groupCopy;})==1,"Alt dragged folder remaps copied child's parent");
+    command(Undo);check(app.doc.layers.size()==5&&!app.history.canUndo(),"Alt folder copy and move undoes all descendants in one step");
+    resetDrag();for(int i=0;i<16;++i){auto item=multiDoc.layers[3];item.id=newID();app.doc.layers.push_back(item);}sync();SendMessage(app.list,LB_SETTOPINDEX,0,0);auto firstID=app.doc.layers.back().id;dragDown(firstID);GetClientRect(app.list,&client);dest={app.u(150),client.bottom-app.u(2)};dragMove(dest);
+    auto scrollTop=SendMessage(app.list,LB_GETTOPINDEX,0,0);SendMessage(app.list,WM_TIMER,93,0);
+    check(SendMessage(app.list,LB_GETTOPINDEX,0,0)>scrollTop&&chrome::layerDrag.active,"drag near bottom edge timer scrolls layer list without dropping");
+    dest={app.u(150),app.u(2)};dragMove(dest);scrollTop=SendMessage(app.list,LB_GETTOPINDEX,0,0);SendMessage(app.list,WM_TIMER,93,0);
+    check(SendMessage(app.list,LB_GETTOPINDEX,0,0)<scrollTop&&chrome::layerDrag.active,"drag near top edge timer scrolls list back upward");chrome::cancelLayerDrag();SetKeyboardState(selectionSavedKeys);
+    check(!chrome::layerDrag.pending&&!app.history.canUndo()&&app.doc.layers.size()==20,"scroll-only drag cancellation leaves all layers and history untouched");
+    resetDrag();while(app.doc.layers.size()<256){auto item=multiDoc.layers[3];item.id=newID();app.doc.layers.push_back(item);}sync();auto limitTop=app.doc.layers.back().id;dragDown(limitTop,true);dest=pointFor(limitTop,3);dragMove(dest);
+    check(!chrome::layerDrag.target&&chrome::layerDrag.copying,"Alt drag at layer capacity shows forbidden target");dragUp(dest);check(app.doc.layers.size()==256&&!app.history.canUndo(),"capacity rejected Alt drop creates no partial copies or history");
+    chrome::suppressAltMenu=false;resetDrag();
+}

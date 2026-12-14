@@ -1,0 +1,60 @@
+{
+    Document extendedFixture;extendedFixture.id=newID();extendedFixture.width=640;extendedFixture.height=400;extendedFixture.active=0;
+    Layer extendedFolder;extendedFolder.id=newID();extendedFolder.name=L"Transform group / 变换图层组";extendedFolder.isGroup=true;extendedFolder.width=640;extendedFolder.height=400;
+    Layer extendedNested=extendedFolder;extendedNested.id=newID();extendedNested.name=L"Nested / 子组";extendedNested.parentID=extendedFolder.id;
+    auto extendedRaster=[](int w,int h,Pixel color){Layer l;l.id=newID();l.width=w;l.height=h;l.image=std::make_shared<Image>(w,h);for(auto& p:l.image->pixels)p=color;return l;};
+    auto extendedA=extendedRaster(120,70,solid(220,65,60));extendedA.name=L"Red / 红色";extendedA.x=130;extendedA.y=100;extendedA.parentID=extendedNested.id;
+    auto extendedB=extendedRaster(80,90,solid(45,115,195));extendedB.name=L"Blue / 蓝色";extendedB.x=310;extendedB.y=130;extendedB.parentID=extendedFolder.id;addMask(extendedB,true);
+    auto extendedHidden=extendedRaster(30,30,solid(60,190,90));extendedHidden.x=50;extendedHidden.y=110;extendedHidden.parentID=extendedFolder.id;extendedHidden.visible=false;
+    auto extendedExternal=extendedRaster(55,55,solid(180,70,190));extendedExternal.x=500;extendedExternal.y=260;
+    extendedFixture.layers={extendedFolder,extendedNested,extendedA,extendedB,extendedHidden,extendedExternal};
+    auto extendedInstall=[&](Document d,std::set<std::string> ids={},bool mask=false){finishHandleEdit(true);finishDrag();keys();app.doc=std::move(d);app.selection={};app.selection.ids=std::move(ids);app.selection.primary=app.active()->id;app.maskTarget=mask?app.active()->id:"";app.viewsMaskAlone=false;app.history.clear();app.tool=MoveTool;app.showsTransformControls=true;app.locksTransformRatio=true;sync();app.autoFit=false;app.zoom=1;app.panX=app.panY=0;double fixtureOriginX,fixtureOriginY;canvasOrigin(fixtureOriginX,fixtureOriginY);app.panX=std::round(fixtureOriginX)-fixtureOriginX;app.panY=std::round(fixtureOriginY)-fixtureOriginY;requestRender();SetFocus(app.canvas);};
+    auto extendedResize=[&](double dx,double dy){auto g=handleGeometry(shownHandlePlacement());auto p=g.handles[4];screenMouse(WM_LBUTTONDOWN,p);screenMouse(WM_MOUSEMOVE,{p.x+dx,p.y+dy});screenMouse(WM_LBUTTONUP,{p.x+dx,p.y+dy});};
+    extendedInstall(extendedFixture,{extendedFolder.id});check(waitForDisplay()&&transformOverlayVisible()&&shownHandlePlacement().x==130&&shownHandlePlacement().width==260,"folder exposes one shared box around visible nested raster members");
+    auto extendedG=handleGeometry(shownHandlePlacement());screenMouse(WM_MOUSEMOVE,extendedG.handles[4]);check(GetCursor()==LoadCursor(nullptr,IDC_SIZENWSE),"folder corner hover preserves native resize cursor");
+    screenMouse(WM_LBUTTONDOWN,extendedG.handles[4]);screenMouse(WM_MOUSEMOVE,{extendedG.handles[4].x+50,extendedG.handles[4].y+30});
+    check(app.handleEdit&&app.handleEdit->kind==HandleTargetKind::Group&&app.handleEdit->members==std::vector<int>({2,3})&&samePlacement(app.doc.layers[2],extendedA)&&!app.history.canUndo(),"folder resize freezes visible members and leaves live document and undo untouched");
+    auto extendedPreview=app.handleEdit->preview();check(waitForDisplay()&&sameImage(*app.display,composite(extendedPreview))&&samePlacement(*app.displayedTransform,app.handleEdit->draft),"folder image and shared handles display the same completed preview");
+    screenMouse(WM_LBUTTONUP,{extendedG.handles[4].x+50,extendedG.handles[4].y+30});
+    check(!app.handleEdit&&samePlacement(app.doc.layers[2],extendedPreview.layers[2])&&samePlacement(app.doc.layers[3],extendedPreview.layers[3])&&samePlacement(app.doc.layers[4],extendedHidden)&&app.doc.layers[2].image==extendedA.image&&app.doc.layers[3].mask==extendedB.mask,"folder release applies both children without resampling assets or moving hidden child");
+    command(Undo);check(samePlacement(app.doc.layers[2],extendedA)&&samePlacement(app.doc.layers[3],extendedB)&&!app.history.canUndo(),"one native undo restores all folder members");command(Redo);check(samePlacement(app.doc.layers[2],extendedPreview.layers[2]),"native redo restores shared folder transform");
+    std::set<std::string> extendedRoots{extendedFolder.id,extendedA.id,extendedExternal.id};auto extendedMulti=extendedFixture;extendedMulti.active=2;extendedInstall(extendedMulti,extendedRoots);
+    check(press('T',true)&&app.handleEdit&&app.handleEdit->persistent&&app.handleEdit->members==std::vector<int>({2,3,5}),"Ctrl T multi-selection deduplicates folder and explicitly selected child");
+    extendedResize(35,25);check(app.handleEdit&&!app.handleEdit->drag&&!app.history.canUndo()&&samePlacement(app.doc.layers[5],extendedExternal),"multi-selection resize stays in persistent draft until confirmation");
+    press(VK_RIGHT);press(VK_DOWN,false,false,true);auto extendedDraft=app.handleEdit->draft;
+    check(waitForDisplay()&&sameImage(*app.display,composite(app.handleEdit->preview())),"multi-selection resize and nudge reach compositor without incremental drift");
+    RedrawWindow(app.window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);smokeCapture(app.smokePath.wstring()+L".group-transform-handles.png",app.window,true);
+    auto extendedCommitted=app.handleEdit->preview();press(VK_RETURN);
+    check(!app.handleEdit&&app.selection.ids==extendedRoots&&samePlacement(app.doc.layers[2],extendedCommitted.layers[2])&&samePlacement(app.doc.layers[5],extendedCommitted.layers[5])&&app.history.canUndo(),"multi-selection Enter retains selected roots and atomically applies all visible members");
+    command(Undo);check(!app.history.canUndo()&&samePlacement(app.doc.layers[2],extendedA)&&samePlacement(app.doc.layers[5],extendedExternal),"one undo covers shared resize and both nudge gestures");
+    extendedInstall(extendedMulti,extendedRoots);command(TransformControls);extendedResize(35,25);press(VK_ESCAPE);
+    check(!app.handleEdit&&!app.history.canUndo()&&samePlacement(app.doc.layers[2],extendedA)&&samePlacement(app.doc.layers[5],extendedExternal),"Escape restores every multi-selection member without partial commit");
+    extendedInstall(extendedFixture,{extendedFolder.id});command(TransformControls);extendedG=handleGeometry(shownHandlePlacement());screenMouse(WM_LBUTTONDOWN,extendedG.handles[4]);screenMouse(WM_MOUSEMOVE,{extendedG.handles[4].x+20,extendedG.handles[4].y+20});ReleaseCapture();
+    check(!app.handleEdit&&!app.history.canUndo()&&samePlacement(app.doc.layers[3],extendedB),"capture loss cancels whole folder transaction");
+    auto extendedMaskDoc=extendedFixture;extendedMaskDoc.active=2;addMask(extendedMaskDoc.layers[2],true);extendedMaskDoc.layers[2].maskLinked=false;
+    auto extendedGray=std::make_shared<GrayImage>(120,70,uint8_t(255));for(int y=20;y<50;++y)for(int x=35;x<65;++x)extendedGray->at(x,y)=0;extendedMaskDoc.layers[2].mask=extendedGray;
+    extendedInstall(extendedMaskDoc,{extendedA.id},true);check(waitForDisplay()&&press('T',true)&&app.handleEdit&&app.handleEdit->kind==HandleTargetKind::Mask,"unlinked ordinary mask thumbnail starts independent Ctrl T edit");
+    extendedResize(40,20);auto extendedMaskDraft=app.handleEdit->draft;auto extendedMaskPreview=app.handleEdit->preview();
+    check(app.handleEdit&&samePlacement(extendedMaskPreview.layers[2],extendedA)&&extendedMaskPreview.layers[2].image==extendedA.image&&extendedMaskPreview.layers[2].mask==extendedGray&&extendedMaskPreview.layers[2].maskPlacement.has_value(),"independent mask resize changes placement only while preserving image and gray source");
+    check(waitForDisplay()&&sameImage(*app.display,composite(extendedMaskPreview)),"native independent mask preview matches composite before confirmation");press(VK_RETURN);
+    check(!app.handleEdit&&samePlacement(*app.doc.layers[2].maskPlacement,extendedMaskDraft)&&samePlacement(app.doc.layers[2],extendedA)&&app.history.canUndo(),"mask Enter applies mask placement without moving image");
+    command(Undo);check(!app.doc.layers[2].maskPlacement&&app.doc.layers[2].mask==extendedGray&&!app.history.canUndo(),"one native mask undo restores original implicit placement and same gray source");
+    extendedInstall(extendedMaskDoc,{extendedA.id},true);command(TransformControls);set(PosX,L"145.25");set(SizeW,L"150.50");set(Angle,L"27.75");SetFocus(ctl(Angle));press(VK_RETURN);
+    check(!app.handleEdit&&app.doc.layers[2].maskPlacement->x==145.25&&app.doc.layers[2].maskPlacement->width==150.5&&app.doc.layers[2].maskPlacement->rotation==27.75&&samePlacement(app.doc.layers[2],extendedA),"typed independent mask resize and rotation retain fractional values");
+    extendedInstall(extendedMaskDoc,{extendedA.id},true);command(TransformControls);extendedResize(40,20);command(TransformCancel);check(!app.handleEdit&&!app.doc.layers[2].maskPlacement&&!app.history.canUndo(),"mask top Cancel discards all draft changes");
+    extendedInstall(extendedMaskDoc,{extendedA.id},true);command(TransformControls);extendedG=handleGeometry(shownHandlePlacement());screenMouse(WM_LBUTTONDOWN,extendedG.handles[4]);screenMouse(WM_MOUSEMOVE,{extendedG.handles[4].x+30,extendedG.handles[4].y+20});ReleaseCapture();
+    check(!app.handleEdit&&!app.doc.layers[2].maskPlacement&&!app.history.canUndo(),"mask capture loss discards independent placement draft");
+    extendedInstall(extendedMaskDoc,{extendedA.id},true);command(ShowMaskAlone);check(waitForDisplay()&&app.viewsMaskAlone,"independent mask fixture displays grayscale solo view");command(TransformControls);extendedResize(40,20);press(VK_RIGHT);press(VK_DOWN,false,false,true);
+    auto extendedSolo=app.handleEdit->preview();check(waitForDisplay()&&sameImage(*app.display,comp::maskPreview(extendedSolo,2))&&samePlacement(extendedSolo.layers[2],extendedA),"solo mask transform renders gray draft while image pose remains fixed");
+    extendedG=handleGeometry(shownHandlePlacement());screenMouse(WM_MOUSEMOVE,extendedG.handles[3]);check(GetCursor()==LoadCursor(nullptr,IDC_SIZEWE),"independent mask edge hover uses horizontal resize cursor");
+    RedrawWindow(app.window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);smokeCapture(app.smokePath.wstring()+L".mask-transform-handles.png",app.window,true);
+    press(VK_RETURN);check(waitForDisplay()&&sameImage(*app.display,comp::maskPreview(app.doc,2))&&app.history.canUndo(),"solo mask Enter retains grayscale view and final appearance");command(Undo);check(!app.doc.layers[2].maskPlacement&&!app.history.canUndo(),"solo mask undo restores original mask pose");
+    auto extendedLinked=extendedMaskDoc;extendedLinked.layers[2].maskLinked=true;extendedInstall(extendedLinked,{extendedA.id},true);command(TransformControls);extendedResize(40,20);auto extendedLinkedDraft=app.handleEdit->draft;press(VK_RETURN);
+    check(samePlacement(app.doc.layers[2],extendedLinkedDraft)&&!app.doc.layers[2].maskPlacement&&app.doc.layers[2].mask==extendedGray,"linked mask thumbnail resizes whole image with its implicit mask");
+    auto extendedInvisible=extendedFixture;extendedInvisible.layers[0].visible=false;extendedInstall(extendedInvisible,{extendedFolder.id});command(TransformControls);check(!app.handleEdit&&!transformOverlayVisible(),"hidden parent excludes nested members from native handles");
+    auto extendedEmpty=extendedFixture;extendedEmpty.layers[2].image.reset();extendedEmpty.layers[3].image.reset();extendedInstall(extendedEmpty,{extendedFolder.id});command(TransformControls);check(!app.handleEdit&&!transformOverlayVisible(),"empty visible folder refuses Ctrl T without creating history");
+    #include "duplicate_drag_ui_tests.h"
+    #include "move_auto_select_ui_tests.h"
+    #include "transform_snap_ui_tests.h"
+    reset();
+}

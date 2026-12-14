@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="340" viewBox="0 0 600 340">
+  <title>Structural and attribute CSS import example</title>
+  <style>
+    :root { fill: #26303b; }
+    .attributes rect[data-word~="warm"] { fill: #e89735; }
+    .attributes rect[data-code^="head"] { fill: #396eea; }
+    .attributes rect[data-code$="tail"] { fill: #35bd7a; }
+    .attributes rect[data-code*="mid"] { fill: #a55fe2; }
+    .attributes rect[data-lang|="zh"] { stroke: #eeeeee; stroke-width: 4; }
+    .siblings .lead { fill: #e89735; }
+    .siblings .lead + rect { fill: #396eea; }
+    .siblings .lead ~ rect:nth-child(3) { fill: #35bd7a; }
+    .siblings rect:last-child:not(.lead) { fill: #a55fe2; }
+    .structure rect:nth-of-type(odd) { fill: #e89735; }
+    .structure rect:nth-last-of-type(3) { fill: #396eea; }
+    .structure rect:nth-child(-n + 3):not(:first-child):not(:nth-child(2)) { fill: #35bd7a; }
+    .structure rect:last-of-type { fill: #a55fe2; }
+    .structure rect:empty { stroke: #eeeeee; stroke-width: 4; }
+  </style>
+  <g class="attributes">
+    <rect x="30" y="30" width="110" height="70" rx="12" data-word="soft warm" data-lang="zh-CN"/>
+    <rect x="170" y="30" width="110" height="70" rx="12" data-code="head-blue"/>
+    <rect x="310" y="30" width="110" height="70" rx="12" data-code="green-tail"/>
+    <rect x="450" y="30" width="110" height="70" rx="12" data-code="purple-mid-tone"/>
+  </g>
+  <g class="siblings">
+    <rect class="lead" x="30" y="135" width="110" height="70" rx="12"/>
+    <!-- Comments do not break the adjacent-element relationship. -->
+    <rect x="170" y="135" width="110" height="70" rx="12"/>
+    <rect x="310" y="135" width="110" height="70" rx="12"/>
+    <rect x="450" y="135" width="110" height="70" rx="12"/>
+  </g>
+  <g class="structure">
+    <rect x="30" y="240" width="110" height="70" rx="12"/>
+    <rect x="170" y="240" width="110" height="70" rx="12"/>
+    <rect x="310" y="240" width="110" height="70" rx="12"/>
+    <rect x="450" y="240" width="110" height="70" rx="12"/>
+  </g>
+</svg>

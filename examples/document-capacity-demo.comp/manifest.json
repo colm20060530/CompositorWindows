@@ -1,0 +1,196 @@
+{
+  "activeLayerID": "8B5690E1-0B1A-49BF-8000-1AA2E787944B",
+  "colorSpace": "sRGB",
+  "documentID": "C4D88273-63E2-4C20-9715-EBEC9A67C972",
+  "format": "com.compositor.project",
+  "height": 440,
+  "layers": [
+    {
+      "blendMode": "Normal",
+      "id": "8B5690E1-0B1A-49BF-8000-1AA2E787944B",
+      "imageFile": "8B5690E1-0B1A-49BF-8000-1AA2E787944B.png",
+      "isGroup": false,
+      "isVisible": true,
+      "name": "Source 1 (3072 x 3072)",
+      "opacity": 1.0,
+      "transform": {
+        "flipX": false,
+        "flipY": false,
+        "origin": [
+          40.0,
+          40.0
+        ],
+        "rotation": 0.0,
+        "sampling": "High quality",
+        "size": [
+          160.0,
+          160.0
+        ]
+      }
+    },
+    {
+      "blendMode": "Normal",
+      "id": "0B016DC7-707F-4196-A90B-5EF29C08ABCB",
+      "imageFile": "0B016DC7-707F-4196-A90B-5EF29C08ABCB.png",
+      "isGroup": false,
+      "isVisible": true,
+      "name": "Source 2 (3072 x 3072)",
+      "opacity": 1.0,
+      "transform": {
+        "flipX": false,
+        "flipY": false,
+        "origin": [
+          220.0,
+          40.0
+        ],
+        "rotation": 0.0,
+        "sampling": "High quality",
+        "size": [
+          160.0,
+          160.0
+        ]
+      }
+    },
+    {
+      "blendMode": "Normal",
+      "id": "363E83DD-9941-425B-B81B-3E3353302939",
+      "imageFile": "363E83DD-9941-425B-B81B-3E3353302939.png",
+      "isGroup": false,
+      "isVisible": true,
+      "name": "Source 3 (3072 x 3072)",
+      "opacity": 1.0,
+      "transform": {
+        "flipX": false,
+        "flipY": false,
+        "origin": [
+          400.0,
+          40.0
+        ],
+        "rotation": 0.0,
+        "sampling": "High quality",
+        "size": [
+          160.0,
+          160.0
+        ]
+      }
+    },
+    {
+      "blendMode": "Normal",
+      "id": "A391A574-C7B4-412F-B9DB-A9DD047F565E",
+      "imageFile": "A391A574-C7B4-412F-B9DB-A9DD047F565E.png",
+      "isGroup": false,
+      "isVisible": true,
+      "name": "Source 4 (3072 x 3072)",
+      "opacity": 1.0,
+      "transform": {
+        "flipX": false,
+        "flipY": false,
+        "origin": [
+          580.0,
+          40.0
+        ],
+        "rotation": 0.0,
+        "sampling": "High quality",
+        "size": [
+          160.0,
+          160.0
+        ]
+      }
+    },
+    {
+      "blendMode": "Normal",
+      "id": "839826D4-8278-4D4E-852D-56C5EDDD09D5",
+      "imageFile": "839826D4-8278-4D4E-852D-56C5EDDD09D5.png",
+      "isGroup": false,
+      "isVisible": true,
+      "name": "Source 5 (3072 x 3072)",
+      "opacity": 1.0,
+      "transform": {
+        "flipX": false,
+        "flipY": false,
+        "origin": [
+          40.0,
+          240.0
+        ],
+        "rotation": 0.0,
+        "sampling": "High quality",
+        "size": [
+          160.0,
+          160.0
+        ]
+      }
+    },
+    {
+      "blendMode": "Normal",
+      "id": "EEB92D35-3155-4A74-9314-9A11385E4822",
+      "imageFile": "EEB92D35-3155-4A74-9314-9A11385E4822.png",
+      "isGroup": false,
+      "isVisible": true,
+      "name": "Source 6 (3072 x 3072)",
+      "opacity": 1.0,
+      "transform": {
+        "flipX": false,
+        "flipY": false,
+        "origin": [
+          220.0,
+          240.0
+        ],
+        "rotation": 0.0,
+        "sampling": "High quality",
+        "size": [
+          160.0,
+          160.0
+        ]
+      }
+    },
+    {
+      "blendMode": "Normal",
+      "id": "07037F9A-3135-4437-80CE-A9EA1A174BDC",
+      "imageFile": "07037F9A-3135-4437-80CE-A9EA1A174BDC.png",
+      "isGroup": false,
+      "isVisible": true,
+      "name": "Source 7 (3072 x 3072)",
+      "opacity": 1.0,
+      "transform": {
+        "flipX": false,
+        "flipY": false,
+        "origin": [
+          400.0,
+          240.0
+        ],
+        "rotation": 0.0,
+        "sampling": "High quality",
+        "size": [
+          160.0,
+          160.0
+        ]
+      }
+    },
+    {
+      "blendMode": "Normal",
+      "id": "E9E2E6C9-E5FF-4A8E-814C-076A3D343085",
+      "imageFile": "E9E2E6C9-E5FF-4A8E-814C-076A3D343085.png",
+      "isGroup": false,
+      "isVisible": true,
+      "name": "Source 8 (3072 x 3072)",
+      "opacity": 1.0,
+      "transform": {
+        "flipX": false,
+        "flipY": false,
+        "origin": [
+          580.0,
+          240.0
+        ],
+        "rotation": 0.0,
+        "sampling": "High quality",
+        "size": [
+          160.0,
+          160.0
+        ]
+      }
+    }
+  ],
+  "resolution": 72.0,
+  "version": 3,
+  "width": 760
+}

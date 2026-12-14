@@ -1,0 +1,50 @@
+// Upstream NativeLayerList.swift placement and LayerTests.swift drag fixtures.
+static void dropTests(const fs::path& root){
+    Document seed;seed.id=newID();seed.width=12;seed.height=8;seed.active=0;
+    for(int i=0;i<4;++i){auto l=layer(2,2,solid(uint8_t(30+i*40),80,180));l.name=L"Drop "+std::to_wstring(i);l.x=i*3;seed.layers.push_back(l);}
+    auto a=seed.layers[0].id,b=seed.layers[1].id,c=seed.layers[2].id,t=seed.layers[3].id;
+    auto d=seed;auto rows=layerEntries(d,true);auto target=layerDropTarget(d,rows,0,false);
+    check(target&&target->above==t&&target->parent.empty()&&!target->atBottom,"drop target resolves top-first row to stable anchor ID");
+    check(!layerDropTarget(d,rows,-1,false)&&!layerDropTarget(d,rows,5,false)&&!layerDropTarget(d,rows,0,true),"negative past-end and non-folder on-target are rejected");
+    auto bottom=layerDropTarget(d,rows,4,false);check(bottom&&bottom->atBottom&&bottom->parent.empty(),"list end resolves to root stack bottom");
+    History h;h.push(d);auto selection=dropLayers(d,{a},*target);
+    check(d.layers.back().id==a&&d.layers[2].id==t&&selection.primary==a,"move bottom layer above top layer by fixed drop anchor");
+    check(pixelEqual(composite(d),composite(seed))&&d.layers.back().image==seed.layers[0].image,"reordering separated pixels keeps source assets and display pixels");
+    check(h.undo(d)&&d.layers[0].id==a&&!h.canUndo(),"drag reorder undoes with a single history snapshot");check(h.redo(d)&&d.layers.back().id==a,"drag reorder redo restores layer order");
+    saveProject(d,root/L"drag-order.comp");auto loaded=loadProject(root/L"drag-order.comp");check(loaded.layers.back().id==a&&pixelEqual(composite(d),composite(loaded)),"drag order survives project reopen");
+    d=seed;selection=dropLayers(d,{t},*bottom);check(d.layers.front().id==t&&selection.primary==t,"move top layer to list end inserts at absolute root bottom");
+    d=seed;selection=dropLayers(d,{a,c},*target);check(d.layers[1].id==t&&d.layers[2].id==a&&d.layers[3].id==c&&selection.ids==std::set<std::string>{a,c}&&selection.primary==c,"multi drag preserves relative panel order and selects highest moved root");
+    d=seed;selection=dropLayers(d,{b,c},*bottom);check(d.layers[0].id==b&&d.layers[1].id==c&&d.layers[2].id==a&&d.layers[3].id==t,"multi bottom drop preserves root relative order");
+    d=seed;auto noChange=d;check(dropLayers(d,{t},LayerDropTarget{{},c,false,false}).ids.empty()&&d.layers[2].id==c&&d.active==noChange.active,"adjacent unchanged drop is a no-op without active mutation");
+    check(!canDropLayers(d,{t},*target)&&dropLayers(d,{t},*target).ids.empty(),"move onto own insertion anchor is rejected without mutation");
+    check(!canDropLayers(d,{"missing"},*target),"unknown drag identities cannot edit document");
+    Layer folder;folder.id=newID();folder.name=L"Folder";folder.isGroup=true;folder.width=12;folder.height=8;
+    d=seed;d.layers.push_back(folder);rows=layerEntries(d,true);auto into=layerDropTarget(d,rows,0,true);
+    check(into&&into->parent==folder.id&&into->intoFolder&&into->above.empty(),"folder center resolves into-folder target");
+    selection=dropLayers(d,{a,c},*into);auto hierarchy=layerEntries(d,true);std::vector<std::string> children;
+    for(const auto& row:hierarchy)if(d.layers[row.index].parentID==folder.id)children.push_back(d.layers[row.index].id);
+    check(children==std::vector<std::string>{c,a}&&selection.ids.size()==2,"multi folder drop reverses processing to retain child panel order");
+    check(d.layers[layerIndex(d,b)].parentID.empty()&&d.layers[layerIndex(d,t)].parentID.empty(),"folder drop leaves unselected roots outside");
+    check(pixelEqual(composite(d),composite(seed)),"unit-opacity folder drop keeps separated pixel appearance");
+    saveProject(d,root/L"drag-folder.comp");loaded=loadProject(root/L"drag-folder.comp");check(loaded.layers[layerIndex(loaded,a)].parentID==folder.id,"drag folder parenting persists in project");
+    auto withFolder=d;auto outside=LayerDropTarget{{},t,false,false};selection=dropLayers(d,{a},outside);
+    check(d.layers[layerIndex(d,a)].parentID.empty()&&d.layers[layerIndex(d,c)].parentID==folder.id,"drop at root insertion line moves child out of folder");
+    d=withFolder;selection=dropLayers(d,{folder.id,a},*bottom);check(selection.ids==std::set<std::string>{folder.id}&&d.layers.front().id==folder.id&&d.layers[layerIndex(d,a)].parentID==folder.id,"folder and explicitly picked child move subtree only once");
+    check(!canDropLayers(d,{folder.id},*into)&&!canDropLayers(d,{folder.id},LayerDropTarget{folder.id,a,false,false},true),"folder self-parent and copying into descendant parent are rejected");
+    auto inner=folder;inner.id=newID();inner.parentID=folder.id;d.layers.push_back(inner);check(!canDropLayers(d,{folder.id},LayerDropTarget{inner.id,{},false,true}),"ancestor cannot move inside its nested descendant");
+    d=seed;std::map<std::string,std::string> copied;selection=dropLayers(d,{a},*target,true,L" copy",&copied);
+    check(d.layers.size()==5&&d.layers.back().id==copied.at(a)&&d.layers.back().name==L"Drop 0 copy"&&d.layers[0].id==a,"Alt drag creates copy at target without moving original");
+    check(selection.ids==std::set<std::string>{copied.at(a)}&&d.active==4,"Alt drop selects copied root");
+    fill(d.layers.back(),solid(255,255,255));check(d.layers.front().image->at(0,0).r==30,"editing dragged copy keeps original pixels unchanged");
+    d=seed;selection=dropLayers(d,{t},*target,true,L" copy",&copied);check(d.layers.size()==5&&d.layers[3].id==t&&d.layers[4].id==copied.at(t),"Alt copying above its own original is allowed");
+    d=withFolder;addMask(d.layers[layerIndex(d,a)],true);d.layers[layerIndex(d,c)].maskSourceID=a;
+    selection=dropLayers(d,{folder.id,a},*bottom,true,L" copy",&copied);auto copyFolder=copied.at(folder.id);
+    check(d.layers.size()==8&&d.layers.front().id==copyFolder&&d.layers[layerIndex(d,copied.at(a))].parentID==copyFolder,"Alt folder copy carries descendants once and lands at requested bottom");
+    check(d.layers[layerIndex(d,copied.at(a))].mask&&d.layers[layerIndex(d,copied.at(c))].maskSourceID==copied.at(a),"Alt folder copy preserves mask and remaps internal clipping source");
+    saveProject(d,root/L"drag-copy.comp");loaded=loadProject(root/L"drag-copy.comp");check(loaded.layers.front().id==copyFolder&&pixelEqual(composite(loaded),composite(d)),"drag copy IDs masks and parent hierarchy survive save reopen");
+    d=seed;selection=dropLayers(d,{a,c},*target,true,L" copy",&copied);check(d.layers.size()==6&&d.layers[4].id==copied.at(a)&&d.layers[5].id==copied.at(c),"multi Alt drop copies roots in stable original panel order");
+    check(selection.ids==std::set<std::string>{copied.at(a)},"multi Alt drop leaves last processed copy selected as upstream");
+    d=seed;d.layers[2].maskSourceID=b;dropLayers(d,{c},*bottom);check(d.layers[0].id==c&&d.layers[0].maskSourceID.empty(),"drag away from clipping source releases detached clipping link");
+    d=seed;while(d.layers.size()<256){auto l=seed.layers[0];l.id=newID();d.layers.push_back(l);}auto limit=d;
+    check(!canDropLayers(d,{a},*target,true)&&dropLayers(d,{a},*target,true).ids.empty()&&d.layers.size()==256&&d.active==limit.active,"Alt drop at layer budget is disabled without partial copies");
+}

@@ -1,0 +1,52 @@
+{
+    auto gridSaved=app.layoutGrid;auto appearanceSaved=app.gridAppearance;bool gridShownSaved=app.showsGrid,gridAutoSaved=app.transformAutoSelect;auto gridSnapSaved=app.snapPreference;
+    reset();app.showsGrid=false;app.layoutGrid={};app.gridAppearance={};app.snapPreference={true,false,false,false,false};refreshSnapMenus();
+    auto gridPixels=composite(app.doc);auto gridRevision=app.doc.revision;auto gridAsset=app.doc.layers[0].image;
+    check(!(GetMenuState(editorMenu(),ShowGrid,MF_BYCOMMAND)&MF_CHECKED)&&!app.snapPreference.grid,"grid display and attraction start independently disabled");
+    keys(true);PostMessage(app.canvas,WM_KEYDOWN,VK_OEM_7,0);MSG gridMessage{};while(PeekMessage(&gridMessage,nullptr,0,0,PM_REMOVE))dispatchEditorMessage(gridMessage);keys();
+    check(app.showsGrid&&(GetMenuState(editorMenu(),ShowGrid,MF_BYCOMMAND)&MF_CHECKED),"queued Ctrl apostrophe toggles grid through production message dispatcher");
+    check(app.doc.revision==gridRevision&&!app.history.canUndo()&&app.doc.layers[0].image==gridAsset&&sameImage(composite(app.doc),gridPixels),"grid overlay does not change document pixels assets revision or undo");
+    check(waitForDisplay(),"grid fixture reaches native renderer");RedrawWindow(app.window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);smokeCapture(app.smokePath.wstring()+L".grid.png",app.window,true);
+    auto preset=[&](GridSheet& f,int id,int value){SendDlgItemMessage(f.window,id,CB_SETCURSEL,value,0);SendMessage(f.window,WM_COMMAND,MAKEWPARAM(id,CBN_SELCHANGE),0);};
+    command(ShowGrid);check(!app.showsGrid,"grid shortcut can hide overlay before settings preview");
+    bool accepted=showGridSheet([&](GridSheet& f){
+        check(app.showsGrid&&!IsWindowEnabled(app.window)&&text(f.window)==tr(L"Grid Settings")&&text(GetDlgItem(f.window,10))==L"64"&&text(GetDlgItem(f.window,11))==L"8","settings temporarily reveal grid with source defaults and localized dark dialog");
+        SetDlgItemText(f.window,10,L"100");SetDlgItemText(f.window,11,L"3");preset(f,12,int(GridPreset::Cyan));preset(f,13,int(GridStyle::Dashed));
+        SendDlgItemMessage(f.window,Opacity,TBM_SETPOS,TRUE,63);SendMessage(f.window,WM_HSCROLL,TB_THUMBTRACK,LPARAM(GetDlgItem(f.window,Opacity)));
+        check(app.layoutGrid==LayoutGrid(100,3)&&app.gridAppearance.preset==GridPreset::Cyan&&app.gridAppearance.style==GridStyle::Dashed&&app.gridAppearance.opacity==63,"spacing uneven subdivisions color style and opacity preview immediately");
+        RedrawWindow(app.canvas,nullptr,nullptr,RDW_INVALIDATE|RDW_UPDATENOW);RedrawWindow(f.window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);smokeCapture(app.smokePath.wstring()+L".grid-settings.png",f.window,true);
+        SetDlgItemText(f.window,10,L"1");check(!f.valid&&!IsWindowEnabled(GetDlgItem(f.window,IDOK))&&app.layoutGrid==LayoutGrid(100,3),"invalid spacing disables acceptance and retains last valid preview");
+        SendMessage(f.window,WM_COMMAND,IDOK,0);check(!f.done,"invalid grid cannot be accepted via Enter command");SetDlgItemText(f.window,10,L"2");check(!f.valid,"subdivisions exceeding spacing are rejected");SetDlgItemText(f.window,10,L"4097");check(!f.valid,"grid settings reject excessive spacing");
+        SetDlgItemText(f.window,10,L"100");SetDlgItemText(f.window,11,L"65");check(!f.valid,"grid settings reject excessive subdivision count");SetDlgItemText(f.window,11,L"3");SetDlgItemText(f.window,14,L"0");check(!f.valid,"zero opacity cannot be saved");SetDlgItemText(f.window,14,L"101");check(!f.valid,"excessive opacity cannot be saved");SetDlgItemText(f.window,14,L"63");
+        preset(f,12,int(GridPreset::Custom));SetDlgItemText(f.window,16,L"oops");check(!f.valid,"custom preset requires a valid hex color");SetDlgItemText(f.window,16,L"#25539F");check(f.valid&&app.gridAppearance.custom==RGB(37,83,159),"custom hex changes preview channels directly");
+        PostMessage(f.window,WM_COMMAND,IDCANCEL,0);
+    });
+    check(!accepted&&!app.showsGrid&&app.layoutGrid==LayoutGrid()&&app.gridAppearance==GridAppearance()&&!app.history.canUndo(),"Cancel restores spacing appearance and original hidden state without undo");
+    auto foreground=app.color,background=app.backgroundColor;
+    accepted=showGridSheet([&](GridSheet& f){
+        auto original=f.appearance;
+        pickGridColor(f,[&](ColorPicker& p){check(!IsWindowEnabled(f.window)&&!IsWindowEnabled(app.window)&&text(p.window)==tr(L"Grid Color"),"nested grid picker disables both owners and has correct localized title");SetDlgItemText(p.window,10,L"#25539F");check(app.gridAppearance.preset==GridPreset::Custom&&app.gridAppearance.custom==RGB(37,83,159),"nested picker previews grid color while selecting");SendMessage(p.window,WM_COMMAND,IDCANCEL,0);});
+        check(f.appearance==original&&app.gridAppearance==original&&IsWindowEnabled(f.window)&&!IsWindowEnabled(app.window),"nested picker cancel restores original preset and owner enablement");
+        pickGridColor(f,[&](ColorPicker& p){SetDlgItemText(p.window,10,L"#25539F");SendMessage(p.window,WM_COMMAND,IDOK,0);});
+        check(f.appearance.preset==GridPreset::Custom&&f.appearance.custom==RGB(37,83,159)&&app.color==foreground&&app.backgroundColor==background,"accepted grid color leaves painting foreground and background unchanged");
+        SendMessage(f.window,WM_COMMAND,18,0);check(f.grid==LayoutGrid()&&f.appearance.preset==GridPreset::LightGray&&f.appearance.custom==RGB(37,83,159)&&f.appearance.opacity==45,"Restore Defaults resets draft but preserves custom grid swatch");
+        SetDlgItemText(f.window,10,L"100");SetDlgItemText(f.window,11,L"3");preset(f,12,int(GridPreset::Custom));preset(f,13,int(GridStyle::Dots));SetDlgItemText(f.window,14,L"63");PostMessage(f.window,WM_COMMAND,IDOK,0);
+    });
+    auto storedAppearance=app.gridAppearance;
+    check(accepted&&!app.showsGrid&&app.layoutGrid==LayoutGrid(100,3)&&storedAppearance.preset==GridPreset::Custom&&storedAppearance.style==GridStyle::Dots&&storedAppearance.opacity==63,"OK stores valid settings and restores originally hidden display");
+    check(!app.history.canUndo()&&app.doc.revision==gridRevision&&sameImage(composite(app.doc),gridPixels),"accepted grid settings remain workspace only and absent from exported raster");
+    app.showsGrid=true;showGridSheet([&](GridSheet& f){SetDlgItemText(f.window,10,L"128");PostMessage(f.window,WM_CLOSE,0,0);});check(app.showsGrid&&app.layoutGrid==LayoutGrid(100,3)&&app.gridAppearance==storedAppearance,"title close restores original shown state and stored settings");
+    showGridSheet([&](GridSheet& f){SetDlgItemText(f.window,10,L"128");PostMessage(f.window,WM_KEYDOWN,VK_ESCAPE,0);});check(app.layoutGrid==LayoutGrid(100,3)&&app.showsGrid,"queued Escape cancels grid settings without invoking editor tools");
+    bool gridThrew=false;try{showGridSheet([&](GridSheet& f){SetDlgItemText(f.window,10,L"128");throw std::runtime_error("grid test rollback");});}catch(const std::exception&){gridThrew=true;}check(gridThrew&&app.layoutGrid==LayoutGrid(100,3)&&app.gridAppearance==storedAppearance&&IsWindowEnabled(app.window),"exception rollback restores grid settings and editor enablement");
+    app.transformAutoSelect=true;app.layoutGrid=LayoutGrid(64,8);command(SnapToGrid);check(app.snapPreference.grid&&(GetMenuState(editorMenu(),SnapToGrid,MF_BYCOMMAND)&MF_CHECKED),"Grid attraction menu independently enables target");
+    reset();mouse(WM_LBUTTONDOWN,260,160);mouse(WM_MOUSEMOVE,267,167);log<<"GRID native move handle="<<bool(app.handleEdit)<<" shown="<<app.showsGrid<<" enabled="<<app.snapPreference.enabled<<" target="<<app.snapPreference.grid<<" spacing="<<app.layoutGrid.spacing<<" zoom="<<app.zoom<<" x="<<app.snapLines.x.value_or(-1)<<" y="<<app.snapLines.y.value_or(-1)<<"\n";check(app.handleEdit&&app.snapLines.x==168&&app.snapLines.y==168,"native moving image aligns edge and center to grid subdivisions");
+    keys(true);mouse(WM_MOUSEMOVE,267,167);check(!app.snapLines.x&&!app.snapLines.y,"held Ctrl bypasses grid attraction while dragging");keys();press(VK_ESCAPE);
+    app.showsGrid=false;reset();mouse(WM_LBUTTONDOWN,260,160);mouse(WM_MOUSEMOVE,267,167);check(app.handleEdit&&!app.snapLines.x&&!app.snapLines.y,"hidden grid does not attract actual native drag");press(VK_ESCAPE);
+    app.showsGrid=true;app.transformAutoSelect=false;reset();mouse(WM_LBUTTONDOWN,260,160);mouse(WM_MOUSEMOVE,267,167);check(app.moveBefore&&app.snapLines.x==168&&app.snapLines.y==168&&app.doc.layers[0].x==168&&app.doc.layers[0].y==108,"default current-layer movement also aligns image to grid");press(VK_ESCAPE);
+    app.showsGrid=true;app.showsRulers=true;app.showsGuides=true;app.locksGuides=false;reset();screenMouse(WM_LBUTTONDOWN,{double(app.u(9)),double(app.u(140))});mouse(WM_MOUSEMOVE,63,140);mouse(WM_LBUTTONUP,63,140);check(!app.guideEdit&&app.doc.guides.size()==1&&app.doc.guides[0].position==64,"native ruler-created guide snaps to shown grid");
+    app.layoutGrid=LayoutGrid(100,3);app.gridAppearance=storedAppearance;app.snapPreference.grid=true;chrome::saveWidth();app.layoutGrid={};app.gridAppearance={};app.showsGrid=false;app.snapPreference.grid=false;chrome::loadWidth();
+    check(app.showsGrid&&app.snapPreference.grid&&app.layoutGrid==LayoutGrid(100,3)&&app.gridAppearance==storedAppearance,"complete grid workspace settings reload including custom color");
+    {std::ofstream old(chrome::layoutPath());old<<"312\n1\n0\n1\n1\n1\n0\n1\n0\n1\n";}app.showsGrid=false;app.snapPreference.grid=false;app.layoutGrid={};app.gridAppearance={};chrome::loadWidth();check(!app.showsGrid&&!app.snapPreference.grid&&app.layoutGrid==LayoutGrid()&&app.gridAppearance==GridAppearance(),"older ten-field guide configuration retains safe grid defaults");
+    {std::ofstream gridInvalidFile(chrome::layoutPath());gridInvalidFile<<"312\n1\n0\n1\n1\n1\n0\n1\n0\n1\n1\n1\n1\n65\n99\n99\n0\n99999999\n";}chrome::loadWidth();check(app.layoutGrid==LayoutGrid()&&app.gridAppearance==GridAppearance(),"corrupt grid numeric preferences cannot replace valid defaults");
+    app.layoutGrid=gridSaved;app.gridAppearance=appearanceSaved;app.showsGrid=gridShownSaved;app.snapPreference=gridSnapSaved;app.transformAutoSelect=gridAutoSaved;app.showsRulers=false;app.showsGuides=true;app.locksGuides=false;chrome::saveWidth();reset();
+}

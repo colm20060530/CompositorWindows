@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="1000" viewBox="0 0 200 100">
+  <title>Compositor SVG import test</title>
+  <defs>
+    <linearGradient id="color"><stop offset="0" stop-color="#236ee8"/><stop offset="1" stop-color="#35d8a2"/></linearGradient>
+  </defs>
+  <rect x="8" y="8" width="184" height="84" rx="16" fill="url(#color)"/>
+  <path d="M45 65L75 30L105 65L135 30L160 65" fill="none" stroke="white" stroke-width="7" stroke-linejoin="round"/>
+</svg>

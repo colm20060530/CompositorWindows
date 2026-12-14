@@ -1,0 +1,33 @@
+﻿#pragma once
+enum Command {
+    New=100,Open,Import,Save,SaveAs,Export,Exit,Undo,Redo,NewLayer,Duplicate,DeleteLayer,
+    LayerUp,LayerDown,Visibility,FlipX,FlipY,Rotate,Fill,Invert,Brighten,Darken,Fit,Actual,About,
+    MoveTool,BrushTool,EraseTool,Color,Apply,BlendSelect,Opacity,LayerList,BrushSize,Name,
+    PosX,PosY,SizeW,SizeH,Angle,Status,ZoomIn,ZoomOut,LanguageEnglish,LanguageChinese,NewPaintLayer,PanelDivider,
+    NewGroup,GroupActive,Ungroup,MoveOut,MoveInto,ToggleGroup,AddRevealMask,AddHideMask,ToggleMask,DeleteMask,SelectMask,SelectPixels,ToggleMaskLink,ToggleClipping,MergeLayers,KeyboardShortcuts,TransformControls,SwapColors,SmallerBrush,LargerBrush,PreviousBlend,NextBlend,NudgeLeft,NudgeRight,NudgeUp,NudgeDown,NudgeLeft10,NudgeRight10,NudgeUp10,NudgeDown10,OpacityDigit0,OpacityDigit1,OpacityDigit2,OpacityDigit3,OpacityDigit4,OpacityDigit5,OpacityDigit6,OpacityDigit7,OpacityDigit8,OpacityDigit9,BrushOpacity
+    ,EyedropperTool,BackgroundColor,DefaultColors,ToggleSampleRing,BrushSmoothing,BrushHardness,SofterBrush,HarderBrush
+    ,CanvasSize,CanvasClockwise,CanvasCounterclockwise,CanvasFlipHorizontal,CanvasFlipVertical
+    ,ImageSize,TrimCanvas
+    ,CropTool,CropRatio,CropDimensions,CropApply,CropCancel,CropSnapping
+    ,MarqueeTool,MarqueeShapeSelect,MarqueeModeSelect,MarqueeAntialias,MarqueeInfo,PixelSelectAll,PixelDeselect,PixelInverse,FillBackground,ClearSelectedPixels
+    ,LassoTool,WandTool,ColorRange,WandTolerance,WandToleranceLabel,WandSampleSize,WandLayers,WandContiguous
+    ,LoadLayerSelection,LoadMaskSelection,RevealSelectionMask,HideSelectionMask
+    ,ShowMaskAlone,ReturnComposite,LayerViaCopy
+    ,ExpandSelection,ContractSelection,FeatherSelection
+    ,CopyClipboard,CutClipboard,PasteClipboard,CopyMergedClipboard
+    ,TransformRatio,TransformCancel,ShowTransformControls,ToggleAutoSelect,ToggleTransformSnap,SnapToLayers,SnapToBounds,ShowRulers,ShowGuides,LockGuides,ClearGuides,SnapToGuides,ShowGrid,GridSettings,SnapToGrid,Levels,Curves,HueSaturation,ExposureAdjust,GradientMap,BlackWhite,ColorBalance,Grain,AddNoise,Vignette,LensCorrection,GaussianBlur,MotionBlur,TonalContrast,Dither,BloomGlow,ExportJPEG,GradientTool,GradientShapeSelect,GradientStyleSelect,GradientReverse,GradientOpacity,GradientOpacityLabel,GradientApply,GradientCancel,CloneTool,CloneAligned,CloneSampleLayers,CloneSourceInfo
+    ,HealingTool,SmearTool,RetouchMode,RetouchRadius,RetouchRadiusLabel,RetouchHardnessSlider,RetouchOpacitySlider,RetouchRadiusSlider,CycleToolMode
+    ,CanvasOnly,CommandPalette,ShowPixelGrid
+    ,HandTool,ZoomTool,NavigationZoom,NavigationUnit,NavigationHelp
+    ,AddLayerMask
+    ,ShapeTool,ShapeMode,ShapeParameter,ShapeParameterLabel,ShapeParameterSlider,ShapeFill,ShapeFillLabel,CycleShape
+    ,TransformScale,TransformScaleLabel,LayerOpacityPercent,LayerOpacityUnit,TransformSampling,TransformSamplingLabel
+    ,ContentAwareFill
+    ,NewLevelsAdjustment,NewCurvesAdjustment,NewHueAdjustment,EditAdjustment
+    ,NewExposureAdjustment,NewInvertAdjustment,NewBlackWhiteAdjustment,NewColorBalanceAdjustment,NewGradientMapAdjustment
+    ,NewGrainAdjustment,NewNoiseAdjustment,NewGaussianAdjustment,NewMotionAdjustment
+    ,EffectStroke,EffectShadow,EffectOverlay,EffectInnerShadow,EffectOuterGlow,EffectInnerGlow,ClearLayerEffects
+    ,LayerEffectsMenu,NewAdjustmentMenu,RenameLayer,InlineLayerName,CloseProject,CameraRaw,TypeTool,EditText,TypeFont,TypeSize,TypeColor,TypeLeft,TypeCenter,TypeRight,TypeTracking,TypeLeading,TypeSizeLabel,TypeTrackingLabel,TypeLeadingLabel,TypeDone,TypeCancel,TypeInput
+    ,BrushSizeSlider,BrushHardnessSlider,BrushOpacitySlider,BrushSmoothingSlider,TypeSizeSlider,TypeTrackingSlider,TypeLeadingSlider
+    ,SelectSubject,RemoveSubjectBackground,WandKind,ObjectEdge,ObjectEdgeLabel,MaskPaintPicker,PreviewSavedProject
+};

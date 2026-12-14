@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="120">
+  <title>This example must be rejected, not silently imported without text</title>
+  <rect width="320" height="120" fill="white"/>
+  <text x="20" y="60" fill="black">Unsupported SVG text: convert to outlines first</text>
+</svg>

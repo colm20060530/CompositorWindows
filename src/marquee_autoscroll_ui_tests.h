@@ -1,0 +1,58 @@
+﻿{
+    auto savedDoc=app.doc;auto savedSelection=app.selection;auto savedMask=app.maskTarget;auto savedSnap=app.snapPreference;auto scrollSavedEffect=app.effectSelection;bool scrollSavedSolo=app.viewsMaskAlone;
+    auto savedShape=marquee.shape;auto savedKind=marquee.lassoKind;auto savedMode=marquee.mode;int savedTool=app.tool;bool savedRulers=app.showsRulers,savedGuides=app.showsGuides;
+    BYTE scrollSavedKeys[256]{};GetKeyboardState(scrollSavedKeys);auto mods=[&](bool shift=false,bool ctrl=false,bool alt=false){BYTE state[256]{};state[VK_SHIFT]=shift?0x80:0;state[VK_CONTROL]=ctrl?0x80:0;state[VK_MENU]=alt?0x80:0;SetKeyboardState(state);};
+    Document fixture;fixture.id=newID();fixture.width=2048;fixture.height=1536;fixture.active=0;
+    Layer raster;raster.id=newID();raster.name=L"Autoscroll fixture";raster.width=128;raster.height=96;raster.x=960;raster.y=720;raster.image=std::make_shared<Image>(128,96);std::fill(raster.image->pixels.begin(),raster.image->pixels.end(),solid(36,87,146));fixture.layers.push_back(raster);
+    auto pump=[&]{MSG m{};int n=0;while(PeekMessage(&m,nullptr,0,0,PM_REMOVE)){if(++n>20000)throw std::runtime_error("Autoscroll queue did not settle.");dispatchEditorMessage(m);}};
+    auto point=[&](UINT message,POINT p,WPARAM flags=MK_LBUTTON){PostMessage(app.canvas,message,message==WM_LBUTTONUP?0:flags,MAKELPARAM(p.x,p.y));pump();};
+    auto timer=[&](double seconds=1./60){marquee.scrollTime=std::chrono::steady_clock::now()-std::chrono::duration_cast<std::chrono::steady_clock::duration>(std::chrono::duration<double>(seconds));PostMessage(app.canvas,WM_TIMER,MarqueeScrollTimer,0);pump();};
+    auto reset=[&](int tool=MarqueeTool){cancelMarquee();mods();app.doc=fixture;app.selection={};app.maskTarget.clear();app.effectSelection.reset();app.viewsMaskAlone=false;app.history.clear();app.tool=tool;app.snapPreference.enabled=false;app.showsRulers=true;marquee.shape=MarqueeShape::Rectangle;marquee.mode=PixelSelectionMode::Replace;marquee.lassoKind=LassoKind::Freehand;sync();app.autoFit=false;app.zoom=1;app.panX=app.panY=0;SetFocus(app.canvas);};
+    auto rect=[&]{RECT r{};GetClientRect(app.canvas,&r);return r;};
+    reset();requestRender();check(waitForDisplay(),"autoscroll fixture receives background render before gesture tests");UpdateWindow(app.canvas);
+    auto r=rect();POINT scrollCenter{r.right/2,r.bottom/2};POINT edge{r.right-2,r.bottom/2+45};
+    auto serial=app.renderSerial,scrollRevision=app.doc.revision;auto asset=app.doc.layers[0].image;auto bitmap=app.bitmap.Get();
+    point(WM_LBUTTONDOWN,scrollCenter);point(WM_MOUSEMOVE,edge);check(marquee.autoscroll&&marquee.drag&&GetCapture()==app.canvas,"queued marquee edge drag arms native timer and retains mouse capture");
+    double anchorX=marquee.drag->x,anchorY=marquee.drag->y;double pan=app.panX;for(int i=0;i<12;++i){timer();UpdateWindow(app.canvas);}
+    double x,y;documentPoint(edge.x,edge.y,x,y);auto expected=marqueeBox(anchorX,anchorY,x,y,false);
+    check(app.panX<pan&&app.panY==0&&marquee.drag->box.right==expected.right&&marquee.drag->box.bottom==expected.bottom,"stationary edge pointer keeps scrolling and its rectangle endpoint remains under the pointer");
+    check(app.renderSerial==serial&&app.doc.revision==scrollRevision&&!app.history.canUndo()&&app.doc.layers[0].image==asset&&app.bitmap.Get()==bitmap,"autoscroll reuses completed bitmap without composites pixels revisions or undo during drag");
+    point(WM_MOUSEMOVE,scrollCenter);check(!marquee.autoscroll,"returning into canvas stops edge timer immediately");pan=app.panX;timer();check(app.panX==pan,"stale queued timer after stop cannot move viewport");
+    point(WM_MOUSEMOVE,edge);point(WM_LBUTTONUP,edge);check(!marquee.autoscroll&&!marquee.drag&&GetCapture()!=app.canvas&&app.doc.pixelSelection&&app.history.canUndo(),"release commits extended rectangle and stops autoscroll without Escape");command(Undo);check(!app.doc.pixelSelection&&!app.history.canUndo()&&app.doc.layers[0].image==asset,"entire autoscrolled selection remains one undo with source pixels preserved");
+    for(auto target:std::array<POINT,4>{{{app.u(19),scrollCenter.y},{scrollCenter.x,app.u(19)},{scrollCenter.x,r.bottom-2},{r.right+100,r.bottom+100}}}){
+        reset();point(WM_LBUTTONDOWN,scrollCenter);point(WM_MOUSEMOVE,target);check(marquee.autoscroll,"left top bottom and outside corner each start autoscroll");timer();
+        check((target.x<scrollCenter.x?app.panX>0:target.x>scrollCenter.x?app.panX<0:app.panX==0)&&(target.y<scrollCenter.y?app.panY>0:target.y>scrollCenter.y?app.panY<0:app.panY==0),"edge and corner pan directions follow source viewport translation");cancelMarquee();
+    }
+    reset();marquee.shape=MarqueeShape::Ellipse;point(WM_LBUTTONDOWN,scrollCenter);point(WM_MOUSEMOVE,edge);mods(true);timer();check(marquee.drag->box.right-marquee.drag->box.left==marquee.drag->box.bottom-marquee.drag->box.top,"Shift square constraint remains live while ellipse autoscroll timer fires");mods();point(WM_LBUTTONUP,edge);check(app.doc.pixelSelection&&!app.doc.pixelSelection->empty()&&!marquee.autoscroll,"ellipse autoscroll finalizes an actual mask and releases timer");
+    for(auto mode:{PixelSelectionMode::Add,PixelSelectionMode::Subtract}){
+        reset();auto original=marqueeSelection({800,600,1200,900},MarqueeShape::Rectangle,true,fixture.width,fixture.height);app.doc.pixelSelection=original;marquee.mode=mode;sync();
+        point(WM_LBUTTONDOWN,scrollCenter);point(WM_MOUSEMOVE,edge);timer();check(marquee.drag&&marquee.drag->mode==mode&&!marquee.drag->moving,"autoscroll preserves add or subtract mode selected at press");point(WM_LBUTTONUP,edge);check(app.history.canUndo()&&!marquee.autoscroll,"combined autoscroll selection commits once");command(Undo);check(samePixelSelection(app.doc.pixelSelection,original)&&!app.history.canUndo(),"combined selection undo restores original coverage");
+    }
+    for(int tool:{MarqueeTool,LassoTool,WandTool}){
+        reset(tool);double ox,oy;canvasOrigin(ox,oy);documentPoint(scrollCenter.x,scrollCenter.y,x,y);auto original=marqueeSelection({int(x)-30,int(y)-30,int(x)+30,int(y)+30},MarqueeShape::Rectangle,true,fixture.width,fixture.height);app.doc.pixelSelection=original;sync();UpdateWindow(app.canvas);auto geometry=marquee.outline.Get();serial=app.renderSerial;
+        point(WM_LBUTTONDOWN,scrollCenter);point(WM_MOUSEMOVE,edge);timer();check(marquee.autoscroll&&marquee.drag->moving&&marquee.drag->preview->mask==original->mask,"M L and W drag existing outline with shared mask and edge autoscroll");
+        documentPoint(edge.x,edge.y,x,y);check(marquee.drag->preview->offsetX==int(std::round(x-marquee.drag->x))&&marquee.drag->preview->offsetY==int(std::round(y-marquee.drag->y)),"outline document offset includes stationary pointer viewport pan");
+        UpdateWindow(app.canvas);check(marquee.outline.Get()==geometry&&app.renderSerial==serial,"scrolling existing outline reuses geometry without scheduling raster work");
+        point(WM_LBUTTONUP,edge);check(!marquee.autoscroll&&!marquee.drag&&app.history.canUndo(),"M L W outline release completes gesture without a new wand sample");command(Undo);check(samePixelSelection(app.doc.pixelSelection,original)&&!app.history.canUndo(),"autoscrolled outline undo restores original position in one step");
+    }
+    reset();point(WM_LBUTTONDOWN,edge);point(WM_MOUSEMOVE,edge);timer();check(!marquee.autoscroll&&app.panX==0&&!marquee.drag->moved,"stationary edge click and identical move message cannot start scrolling");mods(true);updateMarquee(edge);mods();check(!marquee.autoscroll,"modifier-only changes before real drag cannot arm timer");cancelMarquee();
+    for(UINT message:{UINT(WM_CANCELMODE),UINT(WM_KILLFOCUS),UINT(WM_CAPTURECHANGED)}){
+        reset();point(WM_LBUTTONDOWN,scrollCenter);point(WM_MOUSEMOVE,edge);timer();PostMessage(app.canvas,message,0,0);pump();pan=app.panX;timer();check(!marquee.autoscroll&&!marquee.drag&&GetCapture()!=app.canvas&&app.panX==pan&&!app.doc.pixelSelection&&!app.history.canUndo(),"cancel focus loss and capture loss discard selection and invalidate late timer");
+    }
+    reset();point(WM_LBUTTONDOWN,scrollCenter);point(WM_MOUSEMOVE,edge);PostMessage(app.canvas,WM_KEYDOWN,VK_ESCAPE,0);pump();check(!marquee.autoscroll&&!marquee.drag&&!app.doc.pixelSelection&&!app.history.canUndo(),"queued Escape ends autoscroll and cancels draft");
+    reset();point(WM_LBUTTONDOWN,scrollCenter);point(WM_MOUSEMOVE,edge);command(BrushTool);check(!marquee.autoscroll&&!marquee.drag&&app.tool==BrushTool,"tool switch cancels autoscroll before activating brush");
+    for(auto kind:{LassoKind::Freehand,LassoKind::Polygonal}){reset(LassoTool);marquee.lassoKind=kind;point(WM_LBUTTONDOWN,scrollCenter);point(WM_MOUSEMOVE,edge);timer();check(!marquee.autoscroll&&app.panX==0&&marquee.lassoDraft,"source freehand and polygon drafts do not inherit marquee autoscroll");cancelMarquee();}
+    // Source modifier behavior applies on timer ticks, not just mouse motion.
+    reset();app.doc.guides={{newID(),GuideAxis::Vertical,1300}};app.showsGuides=true;app.snapPreference={true,false,false,true,false};point(WM_LBUTTONDOWN,scrollCenter);point(WM_MOUSEMOVE,edge);
+    documentPoint(edge.x,edge.y,x,y);app.doc.guides[0].position=x+6;timer();check(marquee.snapLines.x.has_value(),"stationary autoscroll tick retains shared reference-line snapping");mods(false,true);timer();check(!marquee.snapLines.x,"Ctrl bypass releases autoscroll attraction without further pointer travel");mods();cancelMarquee();
+    RECT oldWindow{};GetWindowRect(app.window,&oldWindow);int oldDpi=int(std::lround(app.dpi*96));
+    for(int dpi:{96,120,144})for(double scrollZoom:{.75,2.}){
+        RECT proposed{oldWindow.left,oldWindow.top,oldWindow.left+1100*dpi/96,oldWindow.top+700*dpi/96};SendMessage(app.window,WM_DPICHANGED,MAKEWPARAM(dpi,dpi),LPARAM(&proposed));reset();app.zoom=scrollZoom;app.showsRulers=scrollZoom==.75;auto bounds=rect();POINT middle{bounds.right/2,bounds.bottom/2},corner{bounds.right-2,bounds.bottom-2};
+        point(WM_LBUTTONDOWN,middle);point(WM_MOUSEMOVE,corner);timer();documentPoint(corner.x,corner.y,x,y);auto scrollBox=marqueeBox(marquee.drag->x,marquee.drag->y,x,y,false);
+        check(marquee.autoscroll&&app.panX<0&&app.panY<0&&marquee.drag->box.right==scrollBox.right&&marquee.drag->box.bottom==scrollBox.bottom,"native DPI resize scrollZoom and ruler visibility preserve stationary corner and document coordinates");cancelMarquee();
+    }
+    SendMessage(app.window,WM_DPICHANGED,MAKEWPARAM(oldDpi,oldDpi),LPARAM(&oldWindow));reset();r=rect();scrollCenter={r.right/2,r.bottom/2};edge={r.right-2,r.bottom/2+45};
+    point(WM_LBUTTONDOWN,scrollCenter);point(WM_MOUSEMOVE,edge);auto start=std::chrono::steady_clock::now();pan=app.panX;while(std::chrono::steady_clock::now()-start<std::chrono::milliseconds(60)){MsgWaitForMultipleObjects(0,nullptr,FALSE,8,QS_ALLINPUT);pump();}check(app.panX<pan&&marquee.autoscroll,"real Win32 timer progresses through main dispatcher while pointer stays still");
+    RedrawWindow(app.window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);smokeCapture(app.smokePath.wstring()+L".marquee-autoscroll.png",app.window,true);cancelMarquee();
+    app.doc=savedDoc;app.selection=savedSelection;app.maskTarget=savedMask;app.effectSelection=scrollSavedEffect;app.viewsMaskAlone=scrollSavedSolo;app.snapPreference=savedSnap;app.showsRulers=savedRulers;app.showsGuides=savedGuides;app.tool=savedTool;marquee.shape=savedShape;marquee.mode=savedMode;marquee.lassoKind=savedKind;SetKeyboardState(scrollSavedKeys);app.history.clear();sync();fit();requestRender();waitForDisplay();
+}

@@ -1,0 +1,59 @@
+{
+  "activeLayerID": "DBB6F378-D364-4540-A88D-013A58EDF493",
+  "colorSpace": "sRGB",
+  "documentID": "B4007382-6FE8-4550-BDAB-4FA9EEB551A5",
+  "format": "com.compositor.project",
+  "height": 240,
+  "layers": [
+    {
+      "blendMode": "Normal",
+      "id": "BE084D68-D342-462C-9D59-55FA0BEB2114",
+      "imageFile": "BE084D68-D342-462C-9D59-55FA0BEB2114.png",
+      "isGroup": false,
+      "isVisible": true,
+      "name": "剪贴底层",
+      "opacity": 1.0,
+      "transform": {
+        "flipX": false,
+        "flipY": false,
+        "origin": [
+          0.0,
+          0.0
+        ],
+        "rotation": 0.0,
+        "sampling": "Smooth",
+        "size": [
+          320.0,
+          240.0
+        ]
+      }
+    },
+    {
+      "blendMode": "Normal",
+      "id": "DBB6F378-D364-4540-A88D-013A58EDF493",
+      "imageFile": "DBB6F378-D364-4540-A88D-013A58EDF493.png",
+      "isGroup": false,
+      "isVisible": true,
+      "maskSourceID": "BE084D68-D342-462C-9D59-55FA0BEB2114",
+      "name": "剪贴颜色层",
+      "opacity": 1.0,
+      "transform": {
+        "flipX": false,
+        "flipY": false,
+        "origin": [
+          0.0,
+          0.0
+        ],
+        "rotation": 0.0,
+        "sampling": "Smooth",
+        "size": [
+          320.0,
+          240.0
+        ]
+      }
+    }
+  ],
+  "resolution": 72.0,
+  "version": 5,
+  "width": 320
+}

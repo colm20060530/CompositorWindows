@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="260" viewBox="0 0 640 260">
+  <title>Embedded PNG and JPEG, aspect fitting and transparent vector clipping</title>
+  <style>.frame { fill:none;stroke:#778899;stroke-width:2 } .faded { opacity:.6;clip-path:url(#circle) }</style>
+  <defs>
+    <image id="tile" width="180" height="180" href="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAAqElEQVR4nO3PMXFCYRRE4ZMzaIiEOIgESgqcREuaKIkGcIAFJNCBA171zyvO/dq7s7MXxhhjjFH1sRW4/30/Vw443/5X1nP5/Xz7o8RJnMRJnMRJnMRJnMRJnMRJnMRJnMRJnMRJnMRJnMRJnMQdtgKnr+PSAT/Xx9L+y8Zd4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iRO4iTOvQeMMcYYY7CTF81iChHfQNwvAAAAAElFTkSuQmCC"/>
+    <clipPath id="circle"><circle cx="530" cy="130" r="65"/></clipPath>
+  </defs>
+  <rect class="frame" x="20" y="40" width="180" height="180" rx="12"/>
+  <rect class="frame" x="230" y="40" width="180" height="180" rx="12"/>
+  <rect class="frame" x="440" y="40" width="180" height="180" rx="12"/>
+  <use href="#tile" x="20" y="40"/>
+  <image x="230" y="40" width="180" height="180" href="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsICQoKCgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgr/wAARCABAAGADAREAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwD6Qr+Az+wAoAKACgDyOv7QP8QwoAKACgD57r/Ug/aAoAKACgD7gr/nnP8AVQKACgAoA8jr+0D/ABDCgAoAKAPnuv8AUg/aAoAKACgD7gr/AJ5z/VQKACgAoA8jr+0D/EMKACgAoA+e6/1IP2gKACgAoA+4K/55z/VQKACgAoA8jr+0D/EMKACgAoA+e6/1IP2gKACgAoA+4K/55z/VQKACgAoA8jr+0D/EMKACgAoA+e6/1IP2gKACgAoA+4K/55z/AFUCgAoAKAPI6/tA/wAQwoAKACgD57r/AFIP2gKACgAoA+4K/wCec/1UCgAoAKAPI6/tA/xDCgAoAKAPnuv9SD9oCgAoAKAPuCv+ec/1UCgAoAKAPI6/tA/xDCgAoAKAPnuv9SD9oCgAoAKAP//Z"/>
+  <g class="faded"><use href="#tile" x="440" y="40"/></g>
+</svg>

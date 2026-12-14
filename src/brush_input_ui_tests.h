@@ -1,0 +1,144 @@
+{
+    auto brushSavedDoc=app.doc;auto brushSavedSelection=app.selection;auto brushSavedMask=app.maskTarget;auto brushSavedTool=app.tool;
+    auto brushSavedColor=app.color;bool brushSavedMaskWhite=app.maskPaintWhite;double brushSavedSmoothing=app.brushSmoothing,brushSavedOpacity=app.brushOpacity;
+    int brushSavedRadius=app.brushDiameter;auto brushSavedEndpoint=app.lastBrushEndpoint;auto brushSavedDocument=app.lastBrushDocument;
+    BYTE brushSavedKeys[256],brushPlain[256]={},brushShift[256]={};GetKeyboardState(brushSavedKeys);brushShift[VK_SHIFT]=0x80;SetKeyboardState(brushPlain);
+    Document brushFixture;brushFixture.id=newID();brushFixture.width=256;brushFixture.height=192;brushFixture.active=0;
+    Layer brushLayer;brushLayer.id=newID();brushLayer.name=tr(L"New paint layer");brushLayer.width=256;brushLayer.height=192;brushLayer.image=std::make_shared<Image>(256,192);brushFixture.layers={brushLayer};
+    auto freshBrush=[&](){finishDrag();app.doc=brushFixture;app.selection={};app.maskTarget.clear();app.lastBrushEndpoint.reset();app.lastBrushDocument.clear();app.history.clear();app.display.reset();app.bitmap.Reset();app.tool=BrushTool;app.zoom=app.dpi;app.panX=app.panY=0;app.brushOpacity=1;app.brushSmoothing=0;set(BrushOpacity,L"100");set(BrushSize,L"4");set(BrushSmoothing,L"0");app.color=RGB(240,80,40);SetKeyboardState(brushPlain);sync();requestRender();};
+    auto brushEsc=[&](){SetFocus(app.canvas);MSG event{};event.message=WM_KEYDOWN;event.wParam=VK_ESCAPE;return key(event);};
+    auto settleBrush=[&](){for(int i=0;i<200&&app.brushFinishing;++i)advanceBrush(.016);};
+    auto brushMouse=[&](UINT event,int x,int y){mouse(event,x,y);if(event==WM_MOUSEMOVE&&app.brushBefore)advanceBrush(.016);if(event==WM_LBUTTONUP)settleBrush();};
+    {struct PaintLayoutMessages{int canvasSizes=0,buttonMoves=0;};PaintLayoutMessages observed;
+    auto probe=[](HWND w,UINT m,WPARAM wp,LPARAM lp,UINT_PTR,DWORD_PTR data)->LRESULT{auto& s=*reinterpret_cast<PaintLayoutMessages*>(data);if(m==WM_SIZE&&w==app.canvas)++s.canvasSizes;if(m==WM_WINDOWPOSCHANGING&&w==ctl(NewPaintLayer))++s.buttonMoves;return DefSubclassProc(w,m,wp,lp);};
+    freshBrush();layout();SetWindowSubclass(app.canvas,probe,82,reinterpret_cast<DWORD_PTR>(&observed));SetWindowSubclass(ctl(NewPaintLayer),probe,82,reinterpret_cast<DWORD_PTR>(&observed));
+    brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_MOUSEMOVE,100,60);brushMouse(WM_LBUTTONUP,100,60);command(EraseTool);observed={};
+    brushMouse(WM_LBUTTONDOWN,40,45);brushMouse(WM_MOUSEMOVE,90,55);brushMouse(WM_LBUTTONUP,90,55);
+    check(observed.canvasSizes==0&&observed.buttonMoves==0,"eraser stroke completion does not resize canvas or move the paint-layer button");
+    command(BrushTool);observed={};brushMouse(WM_LBUTTONDOWN,30,70);brushMouse(WM_MOUSEMOVE,100,80);brushMouse(WM_LBUTTONUP,100,80);
+    check(observed.canvasSizes==0&&observed.buttonMoves==0,"brush stroke completion does not resize canvas or move the paint-layer button");
+    RemoveWindowSubclass(app.canvas,probe,82);RemoveWindowSubclass(ctl(NewPaintLayer),probe,82);}
+    freshBrush();set(BrushSize,L"4");brushMouse(WM_LBUTTONDOWN,20,80);brushMouse(WM_MOUSEMOVE,100,80);brushMouse(WM_MOUSEMOVE,100,20);
+    check(app.active()->image->at(55,85).a>0&&app.active()->image->at(55,80).a==0,"sparse turning stroke replaces the provisional straight tail with a visible curved path");
+    check(GetCapture()==app.canvas,"curved stroke remains visible while the pointer is held");brushMouse(WM_LBUTTONUP,100,20);auto curvedPixels=app.active()->image->pixels;
+    command(Undo);check(app.active()->image==brushLayer.image&&!app.history.canUndo(),"complete curved stroke undoes in one step");command(Redo);check(std::memcmp(curvedPixels.data(),app.active()->image->pixels.data(),curvedPixels.size()*sizeof(Pixel))==0,"redo restores the curved stroke exactly");
+    freshBrush();brushMouse(WM_LBUTTONDOWN,20,80);brushMouse(WM_MOUSEMOVE,100,80);brushMouse(WM_MOUSEMOVE,100,20);brushEsc();check(app.active()->image==brushLayer.image&&!app.history.canUndo(),"Escape removes the provisional tail and entire curved stroke");
+    {Document perf;perf.id=newID();perf.width=1024;perf.height=768;perf.active=1;
+        Layer bg;bg.id=newID();bg.name=L"Background";bg.width=1024;bg.height=768;bg.image=std::make_shared<Image>(1024,768);std::fill(bg.image->pixels.begin(),bg.image->pixels.end(),solid(60,80,100));
+        Layer fg;fg.id=newID();fg.name=L"Paint";fg.width=1024;fg.height=768;fg.image=std::make_shared<Image>(1024,768);auto fx=std::make_shared<LayerEffects>();fx->items[0]=defaultEffect(EffectKind::Stroke);fx->items[2]=defaultEffect(EffectKind::Overlay);fg.effects=fx;perf.layers={bg,fg};
+        finishDrag();app.doc=perf;app.selection={};app.maskTarget.clear();app.history.clear();app.display.reset();app.bitmap.Reset();app.tool=BrushTool;app.zoom=app.dpi;app.panX=app.panY=0;app.brushDiameter=20;app.brushHardness=.5;app.brushOpacity=.8;app.brushSmoothing=0;app.color=RGB(240,80,40);sync();requestRender();check(waitForDisplay(),"brush latency fixture with two effects displays");
+        std::vector<double> elapsed;mouse(WM_LBUTTONDOWN,40,80);for(int i=0;i<60;++i){auto began=std::chrono::steady_clock::now();mouse(WM_MOUSEMOVE,43+i*3,80+int(18*std::sin(i*.13)));UpdateWindow(app.canvas);elapsed.push_back(std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-began).count());}
+        check(GetCapture()==app.canvas&&app.dragChanged,"curved soft brush continues painting while pointer is held with combined effects");mouse(WM_LBUTTONUP,220,97);auto final=composite(app.doc);check(waitForDisplay()&&std::memcmp(final.pixels.data(),app.display->pixels.data(),final.pixels.size()*sizeof(Pixel))==0,"curved brush with combined effects matches final canvas");
+        std::sort(elapsed.begin(),elapsed.end());log<<"BRUSH_CURVE_RESPONSIVENESS samples="<<elapsed.size()<<" median_ms="<<elapsed[elapsed.size()/2]<<" p95_ms="<<elapsed[size_t((elapsed.size()-1)*.95)]<<" max_ms="<<elapsed.back()<<"\n";log.flush();
+    }
+    freshBrush();check(IsWindowVisible(ctl(BrushSmoothing))&&text(ctl(1013))==tr(L"Smoothing (%)"),"brush header exposes localized smoothing strength control");
+    set(BrushSmoothing,L"500");SetFocus(ctl(BrushSmoothing));MSG brushEnter{};brushEnter.message=WM_KEYDOWN;brushEnter.wParam=VK_RETURN;
+    check(key(brushEnter)&&app.brushSmoothing==100&&text(ctl(BrushSmoothing))==L"100"&&GetFocus()==app.canvas,"Enter clamps smoothing and returns focus to canvas");
+    freshBrush();set(BrushSmoothing,L"100");mouse(WM_LBUTTONDOWN,30,40);mouse(WM_MOUSEMOVE,80,40);
+    auto smoothDeadline=GetTickCount64()+120;
+    // This timer check drives one known trajectory with synchronous mouse().
+    // Queued physical moves from capture or native cursor tests are unrelated
+    // input; keep real timer/paint dispatch, but do not overwrite that path.
+    while(GetTickCount64()<smoothDeadline){MsgWaitForMultipleObjects(0,nullptr,FALSE,8,QS_ALLINPUT);MSG tick;while(PeekMessage(&tick,nullptr,0,0,PM_REMOVE)){if(tick.hwnd==app.canvas&&tick.message==WM_MOUSEMOVE)continue;TranslateMessage(&tick);DispatchMessage(&tick);}}
+    double smoothBeforeRelease=app.lastX;bool smoothHadTail=app.brushInput.finish().has_value();mouse(WM_LBUTTONUP,80,40);
+    log<<"SMOOTH100 before-release="<<smoothBeforeRelease<<" after-release="<<app.lastX<<" release-jump="<<app.lastX-smoothBeforeRelease<<"\n";log.flush();
+    check(smoothBeforeRelease>40,"maximum smoothing follows short movements continuously instead of a hundred pixel dead zone");
+    // Native paint/timer dispatch can finish the short trajectory before release.
+    // Require a pending tail only when the input filter actually has one.
+    check(app.lastX==smoothBeforeRelease&&app.brushFinishing==smoothHadTail&&GetCapture()!=app.canvas,"maximum smoothing mouse release never teleports the brush and frees capture immediately");
+    double smoothReleaseMax=0;for(int i=0;i<100&&app.brushFinishing;++i){double previous=app.lastX;advanceBrush(.016);smoothReleaseMax=std::max(smoothReleaseMax,std::abs(app.lastX-previous)*app.zoom/app.dpi);}
+    check(smoothReleaseMax<=8.001&&!app.brushBefore&&app.active()->image->at(79,40).a==255&&app.history.canUndo(),"maximum smoothing tail advances at most eight screen pixels per frame and commits completely");
+    log<<"SMOOTH100 release-max-frame="<<smoothReleaseMax<<"\n";log.flush();
+    command(Undo);check(app.active()->image==brushLayer.image&&!app.history.canUndo(),"maximum smoothing animated tail is included in exactly one undo");
+    freshBrush();set(BrushSmoothing,L"100");mouse(WM_LBUTTONDOWN,30,40);mouse(WM_MOUSEMOVE,180,40);advanceBrush(.016);double releaseStart=app.lastX;mouse(WM_LBUTTONUP,180,40);
+    check(app.lastX==releaseStart&&app.brushFinishing,"long maximum smoothing tail stays queued on mouse up");
+    check(brushEsc()&&!app.brushFinishing&&!app.brushBefore&&!app.history.canUndo()&&app.active()->image==brushLayer.image,"Escape also cancels an animated release tail with original pixels and no history");
+    advanceBrush(.016);check(app.active()->image==brushLayer.image,"stale animation frame cannot paint after cancellation");
+    freshBrush();set(BrushSmoothing,L"100");mouse(WM_LBUTTONDOWN,30,40);mouse(WM_MOUSEMOVE,180,40);mouse(WM_LBUTTONUP,180,40);command(Undo);
+    check(app.active()->image==brushLayer.image&&!app.brushBefore&&!app.brushFinishing&&!app.history.canUndo(),"immediate Undo completes then removes the whole pending smoothed stroke");
+    freshBrush();set(BrushSmoothing,L"100");mouse(WM_LBUTTONDOWN,30,40);mouse(WM_MOUSEMOVE,180,40);mouse(WM_LBUTTONUP,180,40);mouse(WM_LBUTTONDOWN,30,100);
+    check(app.history.canUndo()&&app.active()->image->at(179,40).a==255&&app.brushBefore&&app.dragging&&!app.brushFinishing,"rapid new stroke completes previous tail without joining or losing separate undo");mouse(WM_LBUTTONUP,30,100);settleBrush();command(Undo);check(app.active()->image->at(30,100).a==0&&app.active()->image->at(179,40).a==255,"rapid second stroke still undoes independently");
+    freshBrush();set(BrushSmoothing,L"20");brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_MOUSEMOVE,40,44);
+    check(app.active()->image->at(40,44).a==0&&app.active()->image->at(30,40).a==255&&app.lastX>30,"native smoothing reduces jitter while moving continuously from the initial dab");
+    brushMouse(WM_MOUSEMOVE,65,40);check(app.active()->image->at(44,40).a>0&&app.active()->image->at(60,40).a==0,"native stroke trails the pointer without a fixed distance dead zone");
+    auto brushBuffer=app.active()->image.get();brushMouse(WM_LBUTTONUP,65,40);check(app.active()->image.get()==brushBuffer&&app.active()->image->at(64,40).a==255&&!app.brushBefore&&GetCapture()!=app.canvas,"animated release completes smoothing tail without replacing live paint buffer");
+    auto brushComposite=composite(app.doc);check(waitForDisplay()&&memcmp(brushComposite.pixels.data(),app.display->pixels.data(),brushComposite.pixels.size()*4)==0,"smoothing preview equals export composite after release");
+    auto brushPackage=app.smokePath.parent_path()/L"smooth-stroke.comp";saveProject(app.doc,brushPackage);auto brushLoaded=loadProject(brushPackage);
+    check(brushLoaded.layers[0].image->at(64,40).a==255,"completed smoothed stroke survives project save and reload");
+    command(Undo);check(app.active()->image==brushLayer.image&&!app.history.canUndo(),"smoothing including final tail creates exactly one undo step");command(Redo);check(app.active()->image->at(64,40).a==255,"redo restores the completed smoothing tail");
+    freshBrush();app.zoom=app.dpi*.5;set(BrushSmoothing,L"20");brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_MOUSEMOVE,100,40);
+    check(app.active()->image->at(58,40).a==255&&app.active()->image->at(80,40).a==0,"native zoom out retains continuous delayed following");brushMouse(WM_LBUTTONUP,100,40);
+    freshBrush();brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_LBUTTONUP,30,40);SetKeyboardState(brushShift);brushMouse(WM_LBUTTONDOWN,90,100);brushMouse(WM_LBUTTONUP,90,100);SetKeyboardState(brushPlain);
+    check(app.active()->image->at(60,70).a==255,"Shift click connects to the last stroke endpoint diagonally");command(Undo);check(app.active()->image->at(60,70).a==0&&app.active()->image->at(30,40).a==255,"Shift click line undoes separately from the preceding dab");
+    command(NewPaintLayer);SetKeyboardState(brushShift);brushMouse(WM_LBUTTONDOWN,90,100);brushMouse(WM_LBUTTONUP,90,100);SetKeyboardState(brushPlain);
+    check(app.active()->image->at(60,70).a==0&&app.active()->image->at(90,100).a==255,"native Shift click never connects to a different layer endpoint");
+    command(AddRevealMask);command(SelectMask);app.maskPaintWhite=false;SetKeyboardState(brushShift);brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_LBUTTONUP,30,40);SetKeyboardState(brushPlain);
+    check(app.active()->mask->at(60,70)==255&&app.active()->mask->at(30,40)==0,"native Shift click never connects image pixels to a new mask");
+    freshBrush();SetKeyboardState(brushShift);brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_MOUSEMOVE,32,41);check(app.active()->image->at(33,41).a==0,"small Shift jitter does not settle or move the stroke axis");brushMouse(WM_MOUSEMOVE,70,45);brushMouse(WM_MOUSEMOVE,80,90);
+    check(app.active()->image->at(55,40).a==255&&app.active()->image->at(80,85).a==0,"Shift horizontal drag remains locked despite later vertical movement");brushMouse(WM_LBUTTONUP,80,90);SetKeyboardState(brushPlain);
+    freshBrush();SetKeyboardState(brushShift);brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_MOUSEMOVE,35,90);brushMouse(WM_LBUTTONUP,35,90);SetKeyboardState(brushPlain);check(app.active()->image->at(30,70).a==255&&app.active()->image->at(35,90).a==0,"Shift vertical drag locks x to the initial press");
+    freshBrush();brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_MOUSEMOVE,50,45);SetKeyboardState(brushShift);brushMouse(WM_MOUSEMOVE,90,54);check(app.active()->image->at(75,45).a==255&&app.active()->image->at(85,52).a==0,"Shift pressed midstroke anchors at last unconstrained pointer");SetKeyboardState(brushPlain);brushMouse(WM_MOUSEMOVE,120,80);brushMouse(WM_LBUTTONUP,120,80);check(app.active()->image->at(119,79).a>0,"releasing Shift resumes freehand painting");
+    freshBrush();set(BrushSmoothing,L"20");SetKeyboardState(brushShift);brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_MOUSEMOVE,80,46);brushMouse(WM_LBUTTONUP,80,46);SetKeyboardState(brushPlain);
+    check(app.active()->image->at(79,40).a==255&&app.active()->image->at(79,46).a==0,"smoothed Shift tail finishes on constrained endpoint");
+    RedrawWindow(app.window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);smokeCapture(app.smokePath.wstring()+L".brush-input.png");
+    freshBrush();auto brushOriginalRevision=app.doc.revision;brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_MOUSEMOVE,80,40);check(brushEsc()&&app.active()->image==brushLayer.image&&app.doc.revision==brushOriginalRevision&&!app.history.canUndo()&&!app.brushBefore&&!app.strokeCoverage&&GetCapture()!=app.canvas,"Escape cancels painting atomically without history or stale capture");check(waitForDisplay()&&app.display->at(50,40).a==0,"Escape replaces painted preview with original transparent pixels");
+    brushMouse(WM_LBUTTONDOWN,20,20);brushMouse(WM_LBUTTONUP,20,20);auto brushPreviousEnd=app.lastBrushEndpoint;brushMouse(WM_LBUTTONDOWN,120,100);brushMouse(WM_MOUSEMOVE,180,100);brushEsc();
+    check(app.lastBrushEndpoint&&app.lastBrushEndpoint->point.x==brushPreviousEnd->point.x&&app.history.canUndo(),"canceled stroke retains prior endpoint and undo history");command(Undo);check(app.active()->image==brushLayer.image&&!app.history.canUndo(),"canceling a second stroke does not consume previous undo");
+    freshBrush();app.doc.layers[0].image=std::make_shared<Image>(*app.doc.layers[0].image);std::fill(app.doc.layers[0].image->pixels.begin(),app.doc.layers[0].image->pixels.end(),solid(10,20,30));command(EraseTool);set(BrushSmoothing,L"20");auto brushEraseSource=app.active()->image;brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_MOUSEMOVE,80,40);
+    check(app.active()->image->at(50,40).a==0&&app.active()->image->at(75,40).a==255,"eraser shares smoothing input without touching its unpainted tail");brushEsc();check(app.active()->image==brushEraseSource&&app.active()->image->at(50,40).a==255&&!app.history.canUndo(),"Escape restores original pixels after erasing");
+    brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_MOUSEMOVE,80,40);brushMouse(WM_LBUTTONUP,80,40);check(app.active()->image->at(79,40).a==0,"eraser release flushes smoothed tail");
+    freshBrush();command(AddRevealMask);command(SelectMask);app.maskPaintWhite=false;refreshTools();app.history.clear();auto pickerColor=app.color;auto pickerRevision=app.doc.revision;auto pickerInitialMask=app.active()->mask;
+    check(IsWindowVisible(ctl(MaskPaintPicker))&&!IsWindowVisible(ctl(NewPaintLayer))&&SendMessage(ctl(MaskPaintPicker),CB_GETCURSEL,0,0)==0,"selected mask exposes black hide and white reveal control in brush header");
+    RECT pickerBounds{},clientBounds{},smoothingBounds{},overlap{};GetWindowRect(ctl(MaskPaintPicker),&pickerBounds);GetWindowRect(ctl(BrushSmoothingSlider),&smoothingBounds);MapWindowPoints(nullptr,app.window,reinterpret_cast<POINT*>(&pickerBounds),2);MapWindowPoints(nullptr,app.window,reinterpret_cast<POINT*>(&smoothingBounds),2);GetClientRect(app.window,&clientBounds);check(pickerBounds.left>=0&&pickerBounds.right<=clientBounds.right&&pickerBounds.bottom<=app.u(89)&&!IntersectRect(&overlap,&pickerBounds,&smoothingBounds),"mask picker fits toolbar without overlapping smoothing slider");RedrawWindow(app.window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);smokeCapture(app.smokePath.wstring()+L".mask-paint-header.png",app.window,true);
+    brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_LBUTTONUP,30,40);check(app.active()->mask->at(30,40)==0,"black mask picker value paints hidden pixels");
+    auto afterHideRevision=app.doc.revision;SendMessage(ctl(MaskPaintPicker),CB_SETCURSEL,1,0);SendMessage(app.window,WM_COMMAND,MAKEWPARAM(MaskPaintPicker,CBN_SELCHANGE),LPARAM(ctl(MaskPaintPicker)));check(app.maskPaintWhite&&app.color==pickerColor&&app.doc.revision==afterHideRevision&&afterHideRevision!=pickerRevision,"mask picker changes mask paint color without modifying image revision or foreground color");
+    brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_LBUTTONUP,30,40);check(app.active()->mask->at(30,40)==255,"white mask picker value restores hidden pixels");command(Undo);check(app.active()->mask->at(30,40)==0,"mask reveal stroke undoes separately from picker change");command(Undo);check(app.active()->mask==pickerInitialMask&&app.active()->mask->at(0,0)==255&&!app.history.canUndo(),"mask hide stroke undoes in one step and restores the original compact mask");
+    auto pickerOnlyRevision=app.doc.revision;command(SwapColors);check(!app.maskPaintWhite&&SendMessage(ctl(MaskPaintPicker),CB_GETCURSEL,0,0)==0&&app.doc.revision==pickerOnlyRevision&&!app.history.canUndo(),"X swaps mask picker selection without modifying pixels or history");command(SelectPixels);check(!IsWindowVisible(ctl(MaskPaintPicker))&&IsWindowVisible(ctl(NewPaintLayer)),"selecting image pixels restores the paint layer button");command(SelectMask);command(EraseTool);check(IsWindowVisible(ctl(MaskPaintPicker)),"eraser also exposes the mask paint selector");
+    freshBrush();command(AddRevealMask);app.history.clear();command(SelectMask);set(BrushSmoothing,L"20");app.maskPaintWhite=false;auto brushMaskSource=app.active()->mask;auto brushImageSource=app.active()->image;brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_MOUSEMOVE,80,40);brushEsc();
+    check(app.active()->mask==brushMaskSource&&app.active()->image==brushImageSource&&!app.history.canUndo(),"Escape restores mask without modifying original image");brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_MOUSEMOVE,80,40);brushMouse(WM_LBUTTONUP,80,40);check(app.active()->mask->at(79,40)==0&&app.active()->image==brushImageSource,"mask smoothing tail edits only the mask");command(Undo);check(app.active()->mask==brushMaskSource&&!app.history.canUndo(),"mask smoothed stroke undoes exactly once");
+    freshBrush();brushMouse(WM_LBUTTONDOWN,30,40);command(LargerBrush);check(app.brushBefore&&app.dragging&&app.brushDiameter==4,"brush size shortcut is ignored during stroke instead of committing early");brushMouse(WM_LBUTTONUP,30,40);
+    set(BrushSmoothing,L"20");brushMouse(WM_LBUTTONDOWN,30,80);brushMouse(WM_MOUSEMOVE,80,80);SendMessage(app.canvas,WM_CANCELMODE,0,0);check(!app.brushBefore&&GetCapture()!=app.canvas&&app.active()->image->at(79,80).a==255,"capture cancellation finishes a coherent smoothed stroke and releases input");
+    freshBrush();brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_LBUTTONUP,30,40);auto brushReselectPixels=app.active()->image;auto brushReselectRevision=app.doc.revision;command(MoveTool);
+    SendMessage(app.window,WM_COMMAND,MAKEWPARAM(BrushTool,BN_CLICKED),LPARAM(ctl(BrushTool)));
+    check(app.active()->image==brushReselectPixels&&app.doc.revision==brushReselectRevision&&app.history.canUndo(),"tool reselect clears connection without changing existing paint revision or history");
+    SetKeyboardState(brushShift);brushMouse(WM_LBUTTONDOWN,90,100);brushMouse(WM_LBUTTONUP,90,100);SetKeyboardState(brushPlain);
+    check(app.active()->image->at(60,70).a==0&&app.active()->image->at(90,100).a==255,"reselecting brush then Shift clicking once paints only a dab instead of connecting stale endpoint");
+    SetKeyboardState(brushShift);brushMouse(WM_LBUTTONDOWN,150,100);brushMouse(WM_LBUTTONUP,150,100);SetKeyboardState(brushPlain);
+    check(app.active()->image->at(120,100).a==255,"second Shift click in the same brush session still connects the new endpoint");
+    command(Undo);check(app.active()->image->at(120,100).a==0&&app.active()->image->at(90,100).a==255,"continuation after reselect remains one separate undo step");
+    command(BrushTool);SetKeyboardState(brushShift);brushMouse(WM_LBUTTONDOWN,90,40);brushMouse(WM_LBUTTONUP,90,40);SetKeyboardState(brushPlain);
+    check(app.active()->image->at(90,70).a==0&&app.active()->image->at(90,40).a==255,"clicking already selected brush also starts a fresh connection session");
+    auto brushFixBindings=app.shortcuts;app.shortcuts.clear();command(EyedropperTool);SetFocus(app.canvas);MSG brushShortcut{};brushShortcut.message=WM_KEYDOWN;brushShortcut.wParam='B';
+    check(key(brushShortcut)&&app.tool==BrushTool&&!app.lastBrushEndpoint,"B shortcut clears connection from previous brush activation");
+    app.shortcuts=brushFixBindings;
+    SetKeyboardState(brushShift);brushMouse(WM_LBUTTONDOWN,30,100);brushMouse(WM_MOUSEMOVE,80,105);brushMouse(WM_LBUTTONUP,80,105);SetKeyboardState(brushPlain);
+    check(app.active()->image->at(55,100).a==255&&app.active()->image->at(60,70).a==0,"first Shift drag after selecting brush locks axis without connecting old strokes");
+    command(EraseTool);check(!app.lastBrushEndpoint,"eraser activation cannot inherit a paint endpoint");
+    command(BrushTool);check(!app.lastBrushEndpoint,"brush activation cannot inherit an eraser endpoint");
+    brushMouse(WM_LBUTTONDOWN,150,140);brushMouse(WM_LBUTTONUP,150,140);app.shortcuts["brush-tool"]={VK_F9,0};command(EyedropperTool);SetFocus(app.canvas);brushShortcut.wParam=VK_F9;
+    check(key(brushShortcut)&&app.tool==BrushTool&&!app.lastBrushEndpoint,"custom brush shortcut also clears the previous activation endpoint");app.shortcuts=brushFixBindings;
+    freshBrush();brushMouse(WM_LBUTTONDOWN,30,40);brushMouse(WM_LBUTTONUP,30,40);command(MoveTool);command(BrushTool);set(BrushSmoothing,L"20");
+    SetKeyboardState(brushShift);brushMouse(WM_LBUTTONDOWN,90,100);
+    check(app.active()->image->at(60,70).a==0&&app.active()->image->at(90,100).a==255,"smoothed first Shift click after reselect has no stale line in live preview");brushMouse(WM_LBUTTONUP,90,100);SetKeyboardState(brushPlain);
+    check(app.active()->image->at(60,70).a==0&&app.active()->image->at(90,100).a==255,"smoothed first Shift click release never flushes a stale connection tail");
+    freshBrush();set(BrushSmoothing,L"100");set(BrushHardness,L"0");set(BrushSize,L"40");brushMouse(WM_LBUTTONDOWN,30,80);
+    bool continuousCurve=true;double curveMaxStep=0;
+    for(int i=0;i<30;++i){mouse(WM_MOUSEMOVE,30+i*6,80+int(25*std::sin(i*.15)));double px=app.lastX,py=app.lastY;advanceBrush(.016);double step=std::hypot(app.lastX-px,app.lastY-py);continuousCurve&=std::isfinite(step)&&step<12;curveMaxStep=std::max(curveMaxStep,step);}
+    check(continuousCurve&&app.lastX>100,"maximum smoothing soft curve follows continuously through dense direction changes");mouse(WM_LBUTTONUP,204,55);settleBrush();
+    check(!app.brushFinishing&&!app.brushBefore&&app.active()->image->at(203,55).a>0,"maximum smoothing soft curve reaches final release coordinate");
+    log<<"SMOOTH100 soft-curve-max-frame="<<curveMaxStep<<"\n";log.flush();
+    auto curveComposite=composite(app.doc);check(waitForDisplay()&&memcmp(curveComposite.pixels.data(),app.display->pixels.data(),curveComposite.pixels.size()*4)==0,"maximum smoothing animated soft curve preview matches saved composite");
+    auto smoothPackage=app.smokePath.parent_path()/L"smooth100.comp";saveProject(app.doc,smoothPackage);auto smoothReload=loadProject(smoothPackage);
+    check(memcmp(smoothReload.layers[0].image->pixels.data(),app.active()->image->pixels.data(),app.active()->image->pixels.size()*4)==0,"maximum smoothing animated soft curve saves and reloads every final pixel");
+    RedrawWindow(app.window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);smokeCapture(app.smokePath.wstring()+L".smoothing100.png");
+    set(BrushHardness,L"100");app.brushHardness=1;
+    freshBrush();app.doc.layers[0].image=std::make_shared<Image>(*brushLayer.image);std::fill(app.doc.layers[0].image->pixels.begin(),app.doc.layers[0].image->pixels.end(),solid(10,20,30));command(EraseTool);set(BrushSmoothing,L"100");auto maximumEraseOriginal=app.active()->image;
+    mouse(WM_LBUTTONDOWN,30,40);mouse(WM_MOUSEMOVE,120,40);advanceBrush(.016);check(app.active()->image->at(40,40).a==0&&app.active()->image->at(110,40).a==255,"maximum smoothing eraser moves before hundred pixel distance and keeps delayed destination intact");
+    mouse(WM_LBUTTONUP,120,40);settleBrush();check(app.active()->image->at(119,40).a==0&&!app.brushBefore,"maximum smoothing eraser animated tail completes fully");command(Undo);check(app.active()->image==maximumEraseOriginal&&!app.history.canUndo(),"maximum smoothing eraser undo restores original pixels once");
+    freshBrush();command(AddRevealMask);command(SelectMask);app.history.clear();app.maskPaintWhite=false;set(BrushSmoothing,L"100");auto maximumMaskOriginal=app.active()->mask;
+    mouse(WM_LBUTTONDOWN,30,40);mouse(WM_MOUSEMOVE,120,40);advanceBrush(.016);check(app.active()->mask->at(40,40)==0&&app.active()->mask->at(110,40)==255,"maximum smoothing mask follows short movements continuously");
+    mouse(WM_LBUTTONUP,120,40);settleBrush();check(app.active()->mask->at(119,40)==0&&app.active()->image==brushLayer.image&&!app.brushBefore,"maximum smoothing mask animated tail changes mask only");command(Undo);check(app.active()->mask==maximumMaskOriginal&&!app.history.canUndo(),"maximum smoothing mask undo restores original mask once");
+    command(MoveTool);check(!IsWindowVisible(ctl(BrushSmoothing)),"Move hides brush smoothing options");command(EyedropperTool);check(!IsWindowVisible(ctl(BrushSmoothing)),"eyedropper hides brush smoothing options");
+    app.doc=brushSavedDoc;app.selection=brushSavedSelection;app.maskTarget=brushSavedMask;app.tool=brushSavedTool;app.color=brushSavedColor;app.maskPaintWhite=brushSavedMaskWhite;app.brushSmoothing=brushSavedSmoothing;app.brushOpacity=brushSavedOpacity;app.brushDiameter=brushSavedRadius;
+    set(BrushSmoothing,std::to_wstring(int(app.brushSmoothing)));set(BrushSize,std::to_wstring(app.brushDiameter));set(BrushOpacity,std::to_wstring(int(std::lround(app.brushOpacity*100))));app.lastBrushEndpoint=brushSavedEndpoint;app.lastBrushDocument=brushSavedDocument;app.history.clear();SetKeyboardState(brushSavedKeys);sync();fit();requestRender();
+}

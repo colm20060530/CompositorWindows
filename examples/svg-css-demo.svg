@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+  <style>
+    .panel { fill: url(#sky); stroke: #ffffff; stroke-width: 8 }
+    .accent { fill: #36d6a5 }
+    circle.accent { fill: #eb4b54 }
+    #sun { fill: #ffcc40 }
+  </style>
+  <defs>
+    <linearGradient id="sky"><stop offset="0" stop-color="#274ab0"/><stop offset="1" stop-color="#793eb2"/></linearGradient>
+  </defs>
+  <rect class="panel" x="40" y="40" width="560" height="320" rx="28"/>
+  <circle class="accent" cx="260" cy="200" r="85"/>
+  <circle class="accent" id="sun" cx="430" cy="200" r="55"/>
+</svg>

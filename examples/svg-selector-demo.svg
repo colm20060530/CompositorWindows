@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="240" viewBox="0 0 600 240">
+  <style>
+    .palette rect { fill: #e89732 }
+    .palette > rect { stroke: #f2f4f8; stroke-width: 4 }
+    rect[data-tone='cool'] { fill: #3987ea }
+    .nested > rect { fill: #35bd78 }
+    #priority { fill: #ed4f5a }
+    .forced { fill: #a56de2 !important }
+  </style>
+  <g class="palette">
+    <rect x="30" y="60" width="120" height="120" rx="18"/>
+    <rect data-tone="cool" x="170" y="60" width="120" height="120" rx="18"/>
+    <g class="nested"><rect x="310" y="60" width="120" height="120" rx="18"/></g>
+    <rect id="priority" class="forced" x="450" y="60" width="120" height="120" rx="18" style="fill:#f5cf5a"/>
+  </g>
+</svg>
