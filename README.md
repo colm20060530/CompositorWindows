@@ -4,7 +4,9 @@ Windows x64 上的分层图像编辑器。可以离线抠图、修照片、拼�
 
 **[下载 CompositorWindows.exe · v1.0.0](https://github.com/colm20060530/CompositorWindows/releases/download/v1.0.0/CompositorWindows.exe)** · [发布说明与 SHA-256](https://github.com/colm20060530/CompositorWindows/releases/tag/v1.0.0) · [示例素材](examples) · [中文手册与版本记录](README.zh-CN.md)
 
-[与 Photoshop 的关系](#与-photoshop-的关系) · [快速上手](#快速上手) · [功能一览](#功能一览) · [常用操作](#常用操作) · [格式与限制](#格式与限制) · [从源码构建](#从源码构建)
+![Compositor Windows 1.0.0 中文界面，打开宇航员照片，右侧显示图层和不透明度](docs/media/editor.png)
+
+[抠图演示](#试做一张透明头像) · [RAW 曝光演示](#从-raw-开始调色) · [与 Photoshop 的关系](#与-photoshop-的关系) · [快速上手](#快速上手) · [功能一览](#功能一览) · [常用操作](#常用操作) · [格式与限制](#格式与限制) · [从源码构建](#从源码构建)
 
 ## 与 Photoshop 的关系
 
@@ -34,10 +36,23 @@ Compositor Windows 是 [Compositor](https://github.com/robbietilton/Compositor) 
 
 ### 试做一张透明头像
 
+![移除背景实机演示，切换原图和透明背景预览，查看高级边缘选项，确定后生成蒙版](docs/media/remove-background.gif)
+
+在 1.0.0 中文版中切换“预览”，可以对比人物轮廓和原背景。确认后，右侧图层多出一个黑白缩略图。动图选取了操作中的关键画面，停留时间经过调整。
+
 1. 下载 [宇航员示例图](https://raw.githubusercontent.com/colm20060530/CompositorWindows/main/examples/subject-astronaut.png)，用 Ctrl+O 打开。在右侧选中图片图层。
 2. 点击 **滤镜 → 移除背景**，切换预览比较边缘，确认后图层旁会出现黑白蒙版。只想得到选区时可用 **选择 → 选择主体**。
 3. 单击蒙版缩略图，按 B 切换到画笔。黑色隐藏多余背景，白色恢复误删的部分，按 X 切换黑白。按住 Shift 单击蒙版可暂时停用，再次操作恢复。
 4. 需要换背景时，按 Ctrl+Shift+O 导入背景图，再把背景层拖到人物层下方。需要透明底时，隐藏背景层，检查边缘后导出 PNG。
+
+<details>
+<summary>查看抠图后的静态截图，检查蒙版与边缘</summary>
+
+![抠图后的真实画布，棋盘格表示透明区域，图层面板显示可编辑蒙版](docs/media/masked.png)
+
+棋盘格代表透明区域。示例左肩旁仍有少量背景残留，可以选中蒙版，用黑色小画笔修掉。
+
+</details>
 
 ## 功能一览
 
@@ -74,6 +89,12 @@ Compositor Windows 是 [Compositor](https://github.com/robbietilton/Compositor) 
 打开截图，按 Ctrl+Shift+B 新建绘画图层，在顶部调整直径、硬度和不透明度后画圈或划线。文字说明单独建层。导出前可以隐藏标注层，快速得到一份干净的对照图。
 
 ### 从 RAW 开始调色
+
+<p align="center">
+  <img src="docs/media/exposure.gif" width="580" alt="RAW 显影窗口实录，曝光滑块向右再向左移动，灰阶和彩色色块随之变亮和变暗">
+</p>
+
+演示使用合成 DNG 测试图。观察相邻灰阶色块，曝光升高后亮部逐渐变白，降低曝光后可以重新分辨层次。GIF 仅用于展示交互，实际颜色请以程序预览为准。
 
 打开 [RAW 示例](examples/raw-demo.dng)，先用曝光检查亮部和暗部，再调整色温与色调。点击重置可比较默认结果，确认后以显影后的像素继续编辑。导入后保存 .comp **不会把原始 RAW 显影参数保存成可重新打开的设置**，需要重新显影时请从原文件开始。
 
