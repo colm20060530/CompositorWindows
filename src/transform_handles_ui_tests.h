@@ -82,7 +82,7 @@
 #include "retouch_ui_tests.h"
 #include "shape_ui_tests.h"
     reset();command(TransformControls);mouse(WM_LBUTTONDOWN,360,220);mouse(WM_MOUSEMOVE,400,245);mouse(WM_LBUTTONUP,400,245);check(waitForDisplay(),"native transform screenshot includes complete resized draft");
-    check(text(app.window).find(tr(L" — Compositor Windows 1.0.0"))!=std::wstring::npos,"native screenshot window carries the current localized release title");
+    check(text(app.window).find(tr(L" — Compositor Windows 1.0.1"))!=std::wstring::npos,"native screenshot window carries the current localized release title");
     RedrawWindow(app.window,nullptr,nullptr,RDW_INVALIDATE|RDW_ALLCHILDREN|RDW_UPDATENOW);smokeCapture(app.smokePath.wstring()+L".transform-handles.png",app.window,true);
     command(TransformCancel);reset();command(TransformControls);mouse(WM_LBUTTONDOWN,360,220);mouse(WM_MOUSEMOVE,420,245);app.renderer.reset();ReleaseCapture();
     check(!app.handleEdit&&!app.history.canUndo()&&samePlacement(app.doc.layers[0],item),"renderer shutdown then handle capture loss safely cancels preview");SendMessage(app.window,RenderReady,0,0);app.renderer=std::make_unique<Renderer>(app.window);

@@ -7,10 +7,10 @@ if (!(Test-Path -LiteralPath $appPath)) {
     $appPath = Join-Path $verifyRoot 'dist\CompositorWindows.exe'
     $testPath = Join-Path $verifyRoot 'build\tests.exe'
     # Separate release output avoids replacing a running older editor.
-    $releaseApp = Join-Path $verifyRoot 'dist\1.0.0\CompositorWindows.exe'
-    if ((Test-Path -LiteralPath $releaseApp) -and (!(Test-Path -LiteralPath $appPath) -or (Get-Item -LiteralPath $appPath).VersionInfo.FileVersion -ne '1.0.0')) {
+    $releaseApp = Join-Path $verifyRoot 'dist\1.0.1\CompositorWindows.exe'
+    if ((Test-Path -LiteralPath $releaseApp) -and (!(Test-Path -LiteralPath $appPath) -or (Get-Item -LiteralPath $appPath).VersionInfo.FileVersion -ne '1.0.1')) {
         $appPath = $releaseApp
-        $testPath = Join-Path $verifyRoot 'dist\1.0.0\diagnostics\CompositorTests.exe'
+        $testPath = Join-Path $verifyRoot 'dist\1.0.1\diagnostics\CompositorTests.exe'
     }
 }
 if (!(Test-Path -LiteralPath $appPath) -or !(Test-Path -LiteralPath $testPath)) { throw 'Build with build.ps1 first, or extract the complete portable package.' }
@@ -30,7 +30,7 @@ function Write-TestLog {
 }
 $allPassed = $false
 try {
-    [IO.File]::WriteAllText($logPath,"Compositor Windows 1.0.0 - $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')" + [Environment]::NewLine,$logEncoding)
+    [IO.File]::WriteAllText($logPath,"Compositor Windows 1.0.1 - $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')" + [Environment]::NewLine,$logEncoding)
     & $testPath (Join-Path $workRoot 'core-artifacts') | Write-TestLog
     if ($LASTEXITCODE -ne 0) { throw 'Core or localization checks failed.' }
     foreach ($layoutLanguage in @('zh-CN','en')) {

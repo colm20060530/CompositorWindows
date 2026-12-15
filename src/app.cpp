@@ -298,7 +298,12 @@ static void set(int id,const std::wstring& s){SetWindowText(ctl(id),s.c_str());}
 static void setIfChanged(int id,const std::wstring& s){if(text(ctl(id))!=s)SetWindowText(ctl(id),s.c_str());}
 static std::wstring number(double v){wchar_t b[64];swprintf_s(b,L"%.2f",v);return b;}
 static double value(int id){auto s=text(ctl(id));size_t n=0;double v=std::stod(s,&n);if(n!=s.size()||!std::isfinite(v))throw std::runtime_error("Enter a valid number in every transform field.");return v;}
+// Disabled STATIC text gets a light embossed offset on classic Windows themes.
+static bool inspectorCaption(int id){
+    return id==1004||(id>=1006&&id<=1010)||id==TransformScaleLabel||id==TransformSamplingLabel;
+}
 static HWND child(const wchar_t* cls,const wchar_t* caption,int id,DWORD style=0){
+    if(_wcsicmp(cls,L"STATIC")==0&&inspectorCaption(id))style=(style&~SS_TYPEMASK)|SS_OWNERDRAW;
     if(_wcsicmp(cls,L"BUTTON")==0)style=(style&~BS_TYPEMASK)|BS_OWNERDRAW;
     HWND h=CreateWindowEx(0,cls,tr(caption),WS_CHILD|WS_VISIBLE|style,0,0,10,10,app.window,HMENU(INT_PTR(id)),app.instance,nullptr);
     if(_wcsicmp(cls,L"EDIT")!=0&&id!=BlendSelect&&id!=LayerList&&id!=Status)app.labels[id]=caption;
@@ -332,7 +337,7 @@ static const wchar_t* pendingTransformHint(){return app.handleEdit&&app.handleEd
 static std::wstring sourceCapacityText(){return std::wstring(tr(L"Source raster: "))+number(documentSourcePixels(app.doc)/1000000.)+L" / "+number(MaxSourcePixels/1000000.)+L" MP";}
 static void title(){
     std::wstring name=workspaceName(app);
-    std::wstring s=(app.doc.revision!=app.savedRevision?L"* ":L"")+name+tr(L" — Compositor Windows 1.0.0");SetWindowText(app.window,s.c_str());
+    std::wstring s=(app.doc.revision!=app.savedRevision?L"* ":L"")+name+tr(L" — Compositor Windows 1.0.1");SetWindowText(app.window,s.c_str());
     refreshProjectTabs();
     std::wstring target;
     if(effectSelected())target=L"   |   "+std::wstring(tr(L"Effect: "))+tr(effectTitle(app.effectSelection->kind));
@@ -1013,7 +1018,7 @@ static void command(int id){
     case Apply:{if(!app.active())break;auto name=text(ctl(Name));{Document next=app.doc;auto box=activePlacement();if(box){auto after=*box;auto typed=[&](int control,double oldValue){return text(ctl(control))==number(oldValue)?oldValue:value(control);};after.x=typed(PosX,box->x);after.y=typed(PosY,box->y);after.width=typed(SizeW,box->width);after.height=typed(SizeH,box->height);after.rotation=typed(Angle,box->rotation);applyPlacement(next,*box,after);}if(!multipleLayers())renameLayerName(next,next.layers[next.active].id,name);auto selection=app.selection;commit(std::move(next),std::move(selection));break;}}
     case Fit:fit();break;case Actual:setNavigationZoom(1);break;
     case ZoomIn:case ZoomOut:{double target=keyboardZoomTarget(app.zoom,id==ZoomIn?1:-1);if(target!=app.zoom)setNavigationZoom(target);break;}
-    case About:MessageBox(app.window,tr(L"Compositor Windows 1.0.0 — Windows\n\nUnofficial Windows port based on robbietilton/Compositor.\nOriginal project: Copyright 2026 Wonder Assembly LLC (MIT).\n\nMSVC + Win32 + Direct2D + Windows Imaging Component.\n24 blend modes, image layers, painting, transforms, undo,\n.comp raster projects and flattened PNG/JPEG export.\n\nPSD/PSB imports RGB and grayscale layers. 16-bit samples convert to 8-bit.\nRAW develops before import; complex PSD support is limited.\nDirect3D 11 composites eligible layers. Other edits use the CPU.\nLibRaw 0.21 (CDDL); Adobe DNG temperature model.\nRAW sources/licenses: CompositorWindows-data/raw/raw-source.zip\nSee README.zh-CN.md for compatibility and limitations."),tr(L"About Compositor Windows"),MB_OK);break;
+    case About:MessageBox(app.window,tr(L"Compositor Windows 1.0.1 — Windows\n\nUnofficial Windows port based on robbietilton/Compositor.\nOriginal project: Copyright 2026 Wonder Assembly LLC (MIT).\n\nMSVC + Win32 + Direct2D + Windows Imaging Component.\n24 blend modes, image layers, painting, transforms, undo,\n.comp raster projects and flattened PNG/JPEG export.\n\nPSD/PSB imports RGB and grayscale layers. 16-bit samples convert to 8-bit.\nRAW develops before import; complex PSD support is limited.\nDirect3D 11 composites eligible layers. Other edits use the CPU.\nLibRaw 0.21 (CDDL); Adobe DNG temperature model.\nRAW sources/licenses: CompositorWindows-data/raw/raw-source.zip\nSee README.zh-CN.md for compatibility and limitations."),tr(L"About Compositor Windows"),MB_OK);break;
     case LanguageEnglish:changeLanguage(Language::English);break;case LanguageChinese:changeLanguage(Language::SimplifiedChinese);break;
     }
 }
@@ -1323,6 +1328,19 @@ static void changeLanguage(Language value){
 }
 #include "layer_rename_ui.h"
 #include "editor_ui.h"
+static void drawInspectorCaption(const DRAWITEMSTRUCT& item){
+    const int saved=SaveDC(item.hDC);
+    if(!saved)return;
+    RECT bounds=item.rcItem;
+    FillRect(item.hDC,&bounds,app.panelBrush);
+    SelectObject(item.hDC,app.font);
+    SetBkMode(item.hDC,TRANSPARENT);
+    SetTextColor(item.hDC,IsWindowEnabled(item.hwndItem)?chrome::text:chrome::muted);
+    wchar_t caption[128]{};
+    const int count=GetWindowTextW(item.hwndItem,caption,128);
+    DrawTextW(item.hDC,caption,count,&bounds,DT_LEFT|DT_SINGLELINE|DT_TOP|DT_NOPREFIX);
+    RestoreDC(item.hDC,saved);
+}
 #include "layer_scrollbar_ui.h"
 #include "workspace_ui.h"
 #include "palette_ui.h"
@@ -1478,7 +1496,7 @@ static LRESULT CALLBACK WindowProc(HWND w,UINT m,WPARAM wp,LPARAM lp){
         case WM_INITMENUPOPUP:if(!HIWORD(lp)){if(!app.levelsWindow){refreshClipboardMenus();refreshShortcutMenus(HMENU(wp));}darkmenu::apply(HMENU(wp));}break;
         case WM_MENUCHAR:if(darkmenu::resources.items.count(HMENU(lp)))return darkmenu::mnemonic(HMENU(lp),wchar_t(LOWORD(wp)));break;
         case WM_MEASUREITEM:{auto d=reinterpret_cast<MEASUREITEMSTRUCT*>(lp);if(d->CtlType==ODT_MENU){darkmenu::measure(*d);return TRUE;}d->itemHeight=app.u(d->CtlID==LayerList?(effectListRow(int(d->itemID))?24:60):24);return TRUE;}
-        case WM_DRAWITEM:{auto d=reinterpret_cast<DRAWITEMSTRUCT*>(lp);if(d->CtlID==TypeFont){typeFontDraw(*d);return TRUE;}if(d->CtlType==ODT_MENU){darkmenu::draw(*d);return TRUE;}if(d->CtlID==LayerList){chrome::drawLayer(*d);return TRUE;}if(d->CtlType==ODT_BUTTON){chrome::drawButton(*d);return TRUE;}if(d->CtlID==BlendSelect){chrome::fillRect(d->hDC,d->rcItem,(d->itemState&ODS_SELECTED)?chrome::selected:chrome::field);int item=(d->itemState&ODS_COMBOBOXEDIT)||!SendMessage(d->hwndItem,CB_GETDROPPEDSTATE,0,0)?int(SendMessage(d->hwndItem,CB_GETCURSEL,0,0)):int(d->itemID);if(item>=0){wchar_t label[128]={};SendMessage(d->hwndItem,CB_GETLBTEXT,item,LPARAM(label));RECT r=d->rcItem;if(!(d->itemState&ODS_COMBOBOXEDIT)&&blendGroupStart(int(d->itemID))){RECT line=r;line.bottom=line.top+1;chrome::fillRect(d->hDC,line,chrome::muted);}r.left+=app.u(8);SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,(d->itemState&ODS_DISABLED)?chrome::muted:chrome::text);SelectObject(d->hDC,app.font);DrawText(d->hDC,label,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX);}return TRUE;}break;}
+        case WM_DRAWITEM:{auto d=reinterpret_cast<DRAWITEMSTRUCT*>(lp);if(d->CtlType==ODT_STATIC&&inspectorCaption(d->CtlID)){drawInspectorCaption(*d);return TRUE;}if(d->CtlID==TypeFont){typeFontDraw(*d);return TRUE;}if(d->CtlType==ODT_MENU){darkmenu::draw(*d);return TRUE;}if(d->CtlID==LayerList){chrome::drawLayer(*d);return TRUE;}if(d->CtlType==ODT_BUTTON){chrome::drawButton(*d);return TRUE;}if(d->CtlID==BlendSelect){chrome::fillRect(d->hDC,d->rcItem,(d->itemState&ODS_SELECTED)?chrome::selected:chrome::field);int item=(d->itemState&ODS_COMBOBOXEDIT)||!SendMessage(d->hwndItem,CB_GETDROPPEDSTATE,0,0)?int(SendMessage(d->hwndItem,CB_GETCURSEL,0,0)):int(d->itemID);if(item>=0){wchar_t label[128]={};SendMessage(d->hwndItem,CB_GETLBTEXT,item,LPARAM(label));RECT r=d->rcItem;if(!(d->itemState&ODS_COMBOBOXEDIT)&&blendGroupStart(int(d->itemID))){RECT line=r;line.bottom=line.top+1;chrome::fillRect(d->hDC,line,chrome::muted);}r.left+=app.u(8);SetBkMode(d->hDC,TRANSPARENT);SetTextColor(d->hDC,(d->itemState&ODS_DISABLED)?chrome::muted:chrome::text);SelectObject(d->hDC,app.font);DrawText(d->hDC,label,-1,&r,DT_SINGLELINE|DT_VCENTER|DT_NOPREFIX);}return TRUE;}break;}
         case WM_NOTIFY:{auto n=reinterpret_cast<NMHDR*>(lp);if(n->code==TTN_GETDISPINFO){auto info=reinterpret_cast<NMTTDISPINFO*>(lp);static std::wstring label;int id=GetDlgCtrlID(HWND(info->hdr.idFrom));label=id==New?tr(L"New canvas (Ctrl+N)"):id==ZoomIn?tr(L"Zoom in"):id==Actual?tr(L"Actual pixels (Ctrl+1)"):id==Name?tr(L"Layer name: press Enter to apply"):text(HWND(info->hdr.idFrom));if(auto definition=shortcutDefinition(id)){label=tr(definition->title);auto chord=shortcutLabel(shortcutChord(*definition,app.shortcuts));if(!chord.empty())label+=L" ("+chord+L")";}if(inspectorField(id)||inspectorLabelField(id)){label=tr(id==TransformScale||id==TransformScaleLabel?L"Scale both dimensions from source pixels, keeping the center.":L"Drag the label or use Up/Down; hold Shift for steps of ten.");}if(id==TransformSampling)label=tr(L"Layer sampling changes display and export, preserving source pixels.");if(id==New)label+=L"\n"+std::wstring(tr(L"Drop images here to open separate projects."));if(id==HandTool)label+=L"\n"+std::wstring(tr(L"Drag to pan. Space temporarily pans with any tool."));if(id==ZoomTool||id==NavigationZoom||id==NavigationUnit)label+=L"\n"+std::wstring(tr(L"Click to zoom in; Alt-click out; drag left or right to zoom."));if(id==1000)label=projectTabTooltip();if(id==LayerList){POINT hover{};GetCursorPos(&hover);ScreenToClient(app.list,&hover);label=chrome::layerTooltip(hover);}if(auto footer=layerFooterTooltip(id))label=*footer;if(id==AddLayerMask)label+=L"\n"+std::wstring(tr(L"Reveal the selection, or reveal all. Hold Alt to hide instead."));if(id==ToggleAutoSelect)label+=L"\n"+std::wstring(tr(L"Select layers by clicking the canvas. Hold Ctrl to reverse Auto Select."));if(id==BrushTool||id==EraseTool||id==HealingTool||id==SmearTool)label+=L"\n"+std::wstring(tr(L"Right-drag: size. Shift+right-drag: hardness. Esc cancels."));if(auto help=retouchHelp(id))label=help;if(id==ShapeTool||id==ShapeMode)label=tr(L"U selects Shape; Shift+U or Tab cycles Rectangle, Ellipse and Line.");if(id==ShapeParameter||id==ShapeParameterSlider||id==ShapeParameterLabel)label=tr(L"Drag the label or use arrow keys. Radius: 0-5000; line width: 1-5000 pixels.");info->lpszText=label.data();return 0;}
             if(n->hwndFrom==ctl(Opacity)&&n->code==NM_CUSTOMDRAW){auto d=reinterpret_cast<NMCUSTOMDRAW*>(lp);if(d->dwDrawStage==CDDS_PREPAINT){chrome::drawOpacity(n->hwndFrom,d->hdc);return CDRF_SKIPDEFAULT;}}
             break;}

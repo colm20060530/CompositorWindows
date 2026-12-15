@@ -11,8 +11,8 @@
 209 RCDATA "../build/raw-source.zip"
 210 RCDATA "../examples/raw-demo.dng"
 1 VERSIONINFO
-FILEVERSION 1,0,0,0
-PRODUCTVERSION 1,0,0,0
+FILEVERSION 1,0,1,0
+PRODUCTVERSION 1,0,1,0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0
 FILEOS VOS_NT_WINDOWS32
@@ -23,7 +23,7 @@ BEGIN
   BLOCK "040904b0"
   BEGIN
    VALUE "FileDescription", "Compositor Windows"
-   VALUE "FileVersion", "1.0.0"
+   VALUE "FileVersion", "1.0.1"
    VALUE "ProductName", "Compositor Windows (unofficial port)"
    VALUE "OriginalFilename", "CompositorWindows.exe"
   END

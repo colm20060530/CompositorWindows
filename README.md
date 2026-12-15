@@ -2,7 +2,7 @@
 
 Windows x64 上的分层图像编辑器。可以离线抠图、修照片、拼海报、给截图做标注，也可以把素材分层保存，留到下次继续修改。支持中文和英文界面。
 
-**[下载 CompositorWindows.exe · v1.0.0](https://github.com/colm20060530/CompositorWindows/releases/download/v1.0.0/CompositorWindows.exe)** · [发布说明与 SHA-256](https://github.com/colm20060530/CompositorWindows/releases/tag/v1.0.0) · [示例素材](examples) · [中文手册与版本记录](README.zh-CN.md)
+**[下载 CompositorWindows.exe · v1.0.1](https://github.com/colm20060530/CompositorWindows/releases/download/v1.0.1/CompositorWindows.exe)** · [发布说明与 SHA-256](https://github.com/colm20060530/CompositorWindows/releases/tag/v1.0.1) · [示例素材](examples) · [中文手册与版本记录](README.zh-CN.md)
 
 ![Compositor Windows 1.0.0 中文界面，打开宇航员照片，右侧显示图层和不透明度](docs/media/editor.png)
 
@@ -121,7 +121,7 @@ Compositor Windows 是 [Compositor](https://github.com/robbietilton/Compositor) 
 - **大画布与内存**。普通画布单边最多 30000 像素，宽高乘积最多 2 亿。20000 × 10000 的一份 BGRA 像素缓冲约占 763 MiB，图层、蒙版、预览和撤销还要额外占用内存。RAW、SVG 等入口有各自限制。
 - **显卡加速**。画布至少 100 万像素、两层以上可见普通像素层、正常混合、原尺寸且位置为整数时，预览会尝试 Direct3D 11 合成。涉及复杂效果、蒙版、缩放或旋转时由 CPU 处理。导出也使用 CPU。
 
-更多细节见 [功能对照](docs/PARITY.zh-CN.md)、[Windows 验证记录](docs/VALIDATION-1.0.0.md) 和 [测试清单](TESTING.zh-CN.md)。清单中提到的随包示例可从 [examples](examples) 单独下载。
+更多细节见 [功能对照](docs/PARITY.zh-CN.md)、[1.0.0 验证记录](docs/VALIDATION-1.0.0.md) 和 [测试清单](TESTING.zh-CN.md)。清单中提到的随包示例可从 [examples](examples) 单独下载。
 
 ## 从源码构建
 
